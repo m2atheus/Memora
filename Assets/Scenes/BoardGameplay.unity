@@ -6012,6 +6012,12 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d08e19b4674d536498655494564adac4, type: 2}
   - {fileID: 11400000, guid: 0c9d9c4c9510f8e4ba0697db79f0147d, type: 2}
   - {fileID: 11400000, guid: 62405c15f55bd1b48bf49aa96feca63b, type: 2}
+  - {fileID: 11400000, guid: 8611e1755d1c42aa971a0c763d65b457, type: 2}
+  - {fileID: 11400000, guid: 76c0b106cfeb4b9ca492f42325370476, type: 2}
+  - {fileID: 11400000, guid: 2ca5395688f14a828e62d360a1062f08, type: 2}
+  - {fileID: 11400000, guid: ee35bb88812549cfb5ac110ca67a5131, type: 2}
+  - {fileID: 11400000, guid: d230fba9ab3e4414bae0d98e0c747a88, type: 2}
+  - {fileID: 11400000, guid: b0af715114cb407aa606cca3f5c0fc2d, type: 2}
   cards:
   - {fileID: 1840910484}
   - {fileID: 652340133}
@@ -6022,6 +6028,7 @@ MonoBehaviour:
   - {fileID: 1387070502}
   - {fileID: 360050430}
   grid: {fileID: 753555320}
+  firstPhaseBank: {fileID: 11400000, guid: 7c2e9a4b6d8f4e1a3b5c7d9e1f2a4b6c, type: 2}
 --- !u!224 &1299539237
 RectTransform:
   m_ObjectHideFlags: 0

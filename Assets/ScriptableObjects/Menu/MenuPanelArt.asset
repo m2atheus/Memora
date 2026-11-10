@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f92d94c12824a90ac47a4ffd189d660, type: 3}
+  m_Name: MenuPanelArt
+  m_EditorClassIdentifier: Memora.Runtime::Memora.UI.MenuPanelArt
+  panel: {fileID: 21300000, guid: d21a656ee77b416983e37eab13052024, type: 3}
+  panelDepth: {fileID: 21300000, guid: a0dc620c44e84a91b1a621abff0ade98, type: 3}
+  newGameButton: {fileID: 21300000, guid: 679e6ed4e5194b9884a6adc449d3eefd, type: 3}
+  continueButton: {fileID: 21300000, guid: fd0541fed2854de994db90dcf16dcf39, type: 3}
+  exitButton: {fileID: 21300000, guid: 5e52b23f8c4b44c6a354681b254d9dfc, type: 3}
+  playIcon: {fileID: 21300000, guid: 87cd3ae42c8a4a27b8fc8cffc30f4581, type: 3}
+  folderIcon: {fileID: 21300000, guid: f409a29a5fca45159f35e9c215e1ff40, type: 3}
+  exitIcon: {fileID: 21300000, guid: 42bfa807071d433191c1c61ea9322c19, type: 3}
+  newGameSparkle: {fileID: 21300000, guid: 95bd6cf3267e4e7e95a23f78719c65b7, type: 3}
+  frame: {fileID: 21300000, guid: 544484c79e6d49969ed0fd52ca17e117, type: 3}
+  frameDepth: {fileID: 21300000, guid: 6ff34f87c4234148a681e2378e2a67b8, type: 3}
+  headerSparkle: {fileID: 21300000, guid: 2fc3fd356c5a446c8704adf3ac407987, type: 3}

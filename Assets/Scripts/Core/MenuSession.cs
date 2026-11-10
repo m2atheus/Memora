@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Memora.Gameplay;
 using Memora.Levels;
 using Memora.Models;
 using Memora.Multiplayer;
@@ -145,7 +146,16 @@ namespace Memora.Core
                 // Load() already migrated version-1 saves, so every player carries an individual house.
                 var houses = new List<int>();
                 foreach (SavedPlayerData player in result.Data.players) houses.Add(player.house);
-                if (!gameManager.TryRestoreBoard(houses, result.Data.activePlayerIndex, out error))
+                // Saved special cards are restored as they were (consumed ones stay consumed), never redrawn.
+                // Saves from before special cards keep the distribution drawn while configuring this session.
+                List<SpecialCardEvent> specials = null;
+                if (result.Data.specialCardsPlanned && !SpecialCardPlan.TryFromSaved(result.Data.specialCards, out specials))
+                {
+                    gameManager.TryReturnToMenu();
+                    error = "O progresso salvo contém dados inválidos. Você pode começar um novo jogo.";
+                    return false;
+                }
+                if (!gameManager.TryRestoreBoard(houses, result.Data.activePlayerIndex, specials, out error))
                 {
                     gameManager.TryReturnToMenu();
                     return false;
@@ -180,7 +190,7 @@ namespace Memora.Core
         private SaveData CaptureLevelStart() => gameManager.Levels.CurrentLevel.SceneName == BoardGameplayScene
             ? SaveData.CreateBoardCheckpoint(gameManager.Levels.CurrentLevel.Id, gameManager.Levels.CurrentIndex,
                 gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.Houses,
-                gameManager.Players.CurrentPlayerIndex)
+                gameManager.Players.CurrentPlayerIndex, gameManager.SpecialCards.ToSaved())
             : SaveData.CreateLevelStart(gameManager.Levels.CurrentLevel.Id,
                 gameManager.Levels.CurrentIndex, gameManager.Scores.Score, gameManager.Players.Players);
 

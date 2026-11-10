@@ -120,6 +120,23 @@ namespace Memora.Editor
                 Set(card, "image", sprites[i]);
                 cards.Add(card);
             }
+            // Advanced challenges use 8 pairs, more than the six characters: extra pairs reuse existing menu art.
+            var extraPairs = new[]
+            {
+                ("ideia", "Ideia", "Assets/Art/UI/MenuPrincipal/04_cartas/carta_cerebro.png"),
+                ("quebra_cabeca", "Quebra-cabeça", "Assets/Art/UI/MenuPrincipal/04_cartas/carta_quebra_cabeca.png"),
+                ("estrela", "Estrela", "Assets/Art/UI/MenuPrincipal/05_decoracoes/estrela_amarela.png")
+            };
+            foreach (var (id, name, path) in extraPairs)
+                for (int pair = 0; pair < 2; pair++)
+                {
+                    CardData card = Asset<CardData>(DataFolder + "/Card_" + id + "_" + pair + ".asset");
+                    Set(card, "id", id + "_" + pair);
+                    Set(card, "associationId", id);
+                    Set(card, "displayName", name);
+                    Set(card, "image", Sprite(path));
+                    cards.Add(card);
+                }
             cardPool = cards.ToArray();
             BoardData board = Asset<BoardData>(DataFolder + "/Board15.asset");
             var serialized = new SerializedObject(board);
@@ -277,6 +294,7 @@ namespace Memora.Editor
             GridLayoutGroup grid = gridRect.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(192, 214); grid.spacing = new Vector2(20, 20); grid.childAlignment = TextAnchor.MiddleCenter;
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount; grid.constraintCount = 2;
+            // Eight authored slots; MemoryChallenge clones the rest at runtime (up to 8 pairs + 1 special card).
             var cards = new List<MemoryCardUI>();
             for (int i = 0; i < 8; i++)
             {
@@ -293,6 +311,8 @@ namespace Memora.Editor
             }
             TMP_Text feedback = Label("ChallengeFeedback", panel, "Virem duas cartas e procurem os pares.", new Vector2(0, -308), new Vector2(1050, 82), 25);
             var challenge = overlay.AddComponent<MemoryChallenge>(); SetArray(challenge, "cardPool", cardPool); SetArray(challenge, "cards", cards); Set(challenge, "grid", grid);
+            // Houses 1-5: identical pairs of the educational cards.
+            Set(challenge, "firstPhaseBank", AssetDatabase.LoadAssetAtPath<EducationalCardBank>(DataFolder + "/CartasEducativasFase1.asset"));
             Set(controller, "challenge", challenge); Set(ui, "challengeOverlay", overlay); Set(ui, "challengeTitle", title);
             Set(ui, "challengeInstructions", instructions); Set(ui, "challengeFeedback", feedback); Set(ui, "challengePauseButton", pause);
             overlay.SetActive(false);

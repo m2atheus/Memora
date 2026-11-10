@@ -67,13 +67,16 @@ namespace Memora.Gameplay
             turnBanner.gameObject.SetActive(false);
         }
 
-        /// <summary>HUD for the active player: whose turn, own house, team arrivals and round status.</summary>
+        /// <summary>
+        /// HUD for the active player: who plays (strongest), their own house and progress to the arrival, and,
+        /// with less weight, how many teammates arrived (solo: how many houses are left).
+        /// </summary>
         public void Refresh(GameManager game)
         {
             TurnController turns = game.Turns;
             PlayerData active = turns.ActivePlayer;
             solo = turns.IsSolo;
-            if (activeHeading != null) activeHeading.text = "Vez de";
+            if (activeHeading != null) activeHeading.text = "Sua vez";
             activePlayerLabel.text = active.DisplayName;
             activePortrait.sprite = catalog.GetSprite(active.CharacterId);
             int house = turns.ActiveHouse;
@@ -81,25 +84,21 @@ namespace Memora.Gameplay
             int remaining = BoardJourney.HouseCount - house;
             string remainingText = remaining == 0 ? "Chegada!" : remaining == 1 ? "Falta 1 casa" : $"Faltam {remaining} casas";
             int arrived = game.Journey.FinishedCount;
-            if (houseNumber != null)
-            {
-                houseLabel.text = house.ToString();
-                houseNumber.text = house == BoardJourney.HouseCount ? "Casa da chegada" : $"Casa atual (de {BoardJourney.HouseCount})";
-                houseRemaining.text = remainingText;
-                progressLabel.text = solo ? "Seu percurso" : $"Na chegada: {arrived} de {game.Journey.PlayerCount}";
-            }
-            else
-            {
-                houseLabel.text = houseText;
-                progressLabel.text = solo ? remainingText : $"Na chegada: {arrived} de {game.Journey.PlayerCount}";
-            }
+            // "Casa 3 / 15": the house number is the readable part, the total is quieter.
+            houseLabel.text = hudInfo != null
+                ? $"Casa {house} <color=#{ColorUtility.ToHtmlStringRGB(MutedInk)}>/ {BoardJourney.HouseCount}</color>"
+                : houseText;
+            progressLabel.text = solo ? remainingText : $"Equipe: {arrived}/{game.Journey.PlayerCount} chegaram";
             // The name is the key information: bold, in the character's colour darkened for contrast on the light chip.
             string name = $"<b><color=#{ColorUtility.ToHtmlStringRGB(ReadableTone(active.Color))}>{active.DisplayName}</color></b>";
             pauseStatus = solo ? $"{name} • Casa {house} de {BoardJourney.HouseCount}"
                 : $"Vez de {name} • Casa {house} de {BoardJourney.HouseCount}";
             RefreshTeam(game);
-            SetProgress(game.Journey.Progress);
+            // Individual progress: from house 1 (empty) to the arrival star (full).
+            SetProgress((house - 1) / (float)(BoardJourney.HouseCount - 1));
             if (playerAccent != null) playerAccent.color = active.Color;
+            if (playerSegment != null) playerSegment.color = Color.Lerp(active.Color, Color.white, .8f);
+            if (turnPill != null) turnPill.color = ReadableTone(active.Color);
             // Short highlights when the turn changes, the house changes or someone arrives.
             if (activeId != null && activeId != active.Id && playerChip != null) StartCoroutine(UIMotion.Pop(playerChip, .06f, .4f));
             if (shownHouse != 0 && shownHouse != house && houseBadge != null) StartCoroutine(UIMotion.Pop(houseBadge, .14f, .36f));
@@ -122,22 +121,47 @@ namespace Memora.Gameplay
             solo = turns.IsSolo;
             PlayerData active = turns.ActivePlayer;
             challengeTitle.text = "Desafio da casa " + turns.ActiveHouse;
-            string pairs = turns.ActivePairCount == 1 ? "1 par" : turns.ActivePairCount + " pares";
+            // Short instruction; the name appears once (the HUD steps back while the challenge is open).
+            string pairs = turns.ActivePairCount == 1 ? "o par" : $"os {turns.ActivePairCount} pares";
             challengeInstructions.text = solo
-                ? $"{active.DisplayName}, encontre {pairs}. Você consegue!"
-                : $"Vez de {active.DisplayName}: encontre {pairs}. A equipe pode ajudar!";
+                ? $"Encontre {pairs} para avançar!"
+                : $"{active.DisplayName}, encontre {pairs} para avançar!";
             if (challengeFrame != null) challengeFrame.color = active.Color;
             if (ribbon != null) ribbon.color = active.Color;
             if (ribbonPortrait != null) ribbonPortrait.sprite = catalog.GetSprite(active.CharacterId);
+            shownPairs = -1;
             SetPairProgress(0, turns.ActivePairCount, null);
             pendingMood = FeedbackMood.Neutral;
             if (challengeModal != null) challengeModal.Show();
             else challengeOverlay.SetActive(true);
+            SetHudFocus(true);
         }
         public void HideChallenge()
         {
             if (challengeModal != null) challengeModal.Hide();
             else challengeOverlay.SetActive(false);
+            SetHudFocus(false);
+        }
+
+        /// <summary>
+        /// Brings back a challenge that stepped aside while a special card moved the piece: same cards, same pairs
+        /// found, nothing is reset.
+        /// </summary>
+        public void ReturnToChallenge()
+        {
+            if (challengeModal != null) challengeModal.Show();
+            else challengeOverlay.SetActive(true);
+            SetHudFocus(true);
+        }
+
+        /// <summary>Special card message in the feedback pill, tinted with the effect's colour.</summary>
+        public void ShowSpecialFeedback(SpecialCardType type, string text)
+        {
+            pendingMood = FeedbackMood.Neutral;
+            challengeFeedback.text = text;
+            if (feedbackPill == null) return;
+            feedbackPill.color = SpecialCardPresentation.Soft(type);
+            if (isActiveAndEnabled) StartCoroutine(UIMotion.Pop(feedbackPill.transform, .08f, .4f));
         }
 
         /// <summary>Pair dots in the challenge header. <paramref name="match"/> also tints the next feedback message.</summary>
@@ -145,15 +169,20 @@ namespace Memora.Gameplay
         {
             if (match.HasValue) pendingMood = match.Value ? FeedbackMood.Success : FeedbackMood.Retry;
             if (pairDots == null) return;
-            float spacing = 36f;
-            float start = -(total - 1) * spacing * .5f + 44f;
-            if (pairLabel != null) pairLabel.rectTransform.anchoredPosition = new Vector2(start - 92f, pairLabel.rectTransform.anchoredPosition.y);
+            EnsurePairDots(total);
+            pairTotal = total;
+            if (pairLabel != null)
+            {
+                pairLabel.text = $"Pares {found}/{total}";
+                if (found > shownPairs && shownPairs >= 0 && isActiveAndEnabled) StartCoroutine(UIMotion.Pop(pairLabel.transform, .12f, .3f));
+            }
+            shownPairs = found;
+            LayoutPairRow();
             for (int i = 0; i < pairDots.Length; i++)
             {
                 Image dot = pairDots[i];
                 dot.gameObject.SetActive(i < total);
                 if (i >= total) continue;
-                dot.rectTransform.anchoredPosition = new Vector2(start + i * spacing, dot.rectTransform.anchoredPosition.y);
                 bool filled = i < found;
                 bool wasFilled = dot.color == Gold;
                 dot.color = filled ? Gold : new Color(.82f, .87f, .93f, 1f);

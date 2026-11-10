@@ -8,17 +8,54 @@ using UnityEngine.UI;
 namespace Memora.Views
 {
     /// <summary>
-    /// One-time restyle of the existing MainMenu objects (no new scene structure): the dark block becomes a light
-    /// title card matching the gameplay pause, buttons keep their sprite proportions, the logo gets a tagline and a
-    /// gentle float, and the panel slides in. Every object, name and reference used by the flow is preserved.
+    /// One-time restyle of the existing MainMenu objects (no new scene structure): the "Vamos jogar?" panel rebuilt
+    /// from the approved reference artwork (MenuPanelArt), the logo with a tagline and a gentle float, and a
+    /// slide-in. Every object, name and reference used by the flow (buttons, OnClick, feedback) is preserved.
     /// </summary>
     public sealed partial class MainMenuView
     {
-        // Content space of the menu canvas (1672x941 reference).
-        private static readonly Vector2 CardSize = new Vector2(600f, 720f);
-        private const float CardHeader = 116f;
+        // ---- "Vamos jogar?" panel, measured on the reference (1672x941 = the menu canvas: 1 px = 1 unit). ----
+        /// <summary>
+        /// Centre of the panel artwork: (1210.5, 438.5) in the reference, i.e. (x - 836, 470.5 - y) in content space.
+        /// Every offset below is "reference position - panel centre" (y up).
+        /// </summary>
+        private static readonly Vector2 PanelPosition = new Vector2(374.5f, 32f);
+        /// <summary>
+        /// Blue 3D edge: the body silhouette (its centre is 51 units below the panel centre, the cards are not part
+        /// of it) pushed 8 right and 25 down, as measured on the reference.
+        /// </summary>
+        private static readonly Vector2 DepthOffset = new Vector2(8f, -76f);
+        // Shared palette (MemoraPanelStyle): the confirmation and "Preparar partida" use the same values.
+        private static Color DepthBlue => MemoraPanelStyle.DepthBlue;
+        private static Color TitleOutline => MemoraPanelStyle.TitleOutline;
+        private static Color TitleShadow => MemoraPanelStyle.TitleShadow;
+        private static Color Navy => MemoraPanelStyle.Navy;
+        private static Color FeedbackInk => MemoraPanelStyle.SoftInk;
+
+        private readonly struct MenuButtonLayout
+        {
+            public readonly Vector2 Position, LabelOffset, LabelSize, IconOffset;
+            public readonly Color Text, Outline;
+            public MenuButtonLayout(Vector2 position, Vector2 labelOffset, Vector2 labelSize, Vector2 iconOffset, Color text, Color outline)
+            { Position = position; LabelOffset = labelOffset; LabelSize = labelSize; IconOffset = iconOffset; Text = text; Outline = outline; }
+        }
+
+        // Positions relative to the panel centre; icon and label offsets relative to each button's centre.
+        private static readonly MenuButtonLayout NewGameLayout = new MenuButtonLayout(new Vector2(0f, 29.5f),
+            new Vector2(46.5f, 4f), new Vector2(330f, 64f), new Vector2(-175f, 1.5f), Color.white, new Color32(22, 95, 18, 255));
+        private static readonly MenuButtonLayout ContinueLayout = new MenuButtonLayout(new Vector2(1f, -108.5f),
+            new Vector2(45.5f, 11f), new Vector2(330f, 60f), new Vector2(-169.5f, 4.5f), Color.white, new Color32(10, 60, 150, 255));
+        private static readonly MenuButtonLayout ExitLayout = new MenuButtonLayout(new Vector2(.5f, -236.5f),
+            new Vector2(18f, 6.5f), new Vector2(220f, 60f), new Vector2(-158.5f, 4f), new Color32(16, 45, 120, 255), Color.clear);
+        private static readonly Vector2 SparkleOffset = new Vector2(-136f, 59.5f);
+        private const float ButtonFontSize = 54f;
+
         private static readonly Vector2 ConfirmSize = new Vector2(760f, 470f);
         private const float ConfirmHeader = 108f;
+        /// <summary>"Começar de novo?": the approved frame at 80%, compact; buttons side by side.</summary>
+        private static readonly Vector2 ConfirmFrameSize = new Vector2(720f, 450f);
+        private const float ConfirmScale = .8f;
+        private static readonly Vector2 ConfirmButtonSize = new Vector2(300f, 86f);
 
         private ModalAnimator confirmationModal;
         private RectTransform menuCard, logo, tagline;
@@ -35,10 +72,8 @@ namespace Memora.Views
             TMP_FontAsset title = theme != null && theme.titleFont != null ? theme.titleFont : feedbackLabel.font;
             TMP_FontAsset body = theme != null && theme.bodyFont != null ? theme.bodyFont : feedbackLabel.font;
             Color ink = Pick(t => t.ink, new Color32(36, 70, 108, 255));
-            Color chip = Pick(t => t.cardChip, new Color32(226, 239, 255, 255));
             Color greenOutline = Pick(t => t.greenOutline, new Color32(25, 110, 30, 255));
             Color navy = Pick(t => t.navyOutline, new Color32(20, 48, 120, 255));
-            Color secondary = Pick(t => t.secondaryInk, new Color32(62, 96, 128, 255));
 
             // Light ambience behind the content: a few slow clouds and twinkles.
             var ambience = UISkin.NewRect("Ambience", canvas.transform, Vector2.zero, Vector2.zero);
@@ -46,62 +81,10 @@ namespace Memora.Views
             ambience.SetSiblingIndex(content.GetSiblingIndex());
             ambience.gameObject.AddComponent<AmbientDecor>().Build(theme, null);
 
-            // ---- Menu card: white rim, blue title band "Vamos jogar?", light body. ----
-            menuCard = card;
-            // Sky outline: same frame area as before (600x720) plus the blue stroke and white rim around it.
-            card.sizeDelta = CardSize + Vector2.one * UISkin.SkyFrameInset * 2f;
-            UISkin.SkyFrame(card, rounded, UISkin.SkyFrameInset + CardHeader, Pick(t => t.skyBody, new Color32(251, 249, 244, 255)),
-                Pick(t => t.skyFrame, new Color32(36, 99, 196, 255)), Pick(t => t.skyFrameStroke, new Color32(20, 58, 135, 255)),
-                theme != null ? theme.skyFrameShine : .2f, theme != null ? theme.starYellow : null, theme != null ? theme.starSmall : null, true,
-                235f, Pick(t => t.skyRim, new Color32(236, 244, 255, 255)));
-            chip = Pick(t => t.skyChip, new Color32(222, 234, 251, 255));
             Color skyOutline = Pick(t => t.skyTitleOutline, new Color32(16, 46, 112, 255));
-            card.anchoredPosition = new Vector2(-82f, -6f);
-            menuCardPosition = card.anchoredPosition;
-            float band = UISkin.HeaderCenter(CardSize, CardHeader);
-            TMP_Text heading = FindLabel(card, "MenuHeading");
-            if (heading != null)
-            {
-                heading.gameObject.SetActive(true);
-                heading.text = "Vamos jogar?";
-                UISkin.Place(heading.rectTransform, card, new Vector2(0f, band + 2f), new Vector2(520f, 76f));
-                UISkin.Style(heading, title, 48f, Color.white, TextAlignmentOptions.Center);
-                UISkin.SetOutline(heading, skyOutline, .2f);
-            }
-
-            // Players chip replaces the small floating line above the buttons.
-            Transform players = card.Find("LocalPlayers");
-            if (players != null)
-            {
-                var playersRect = (RectTransform)players;
-                UISkin.Place(playersRect, card, new Vector2(0f, 192f), new Vector2(500f, 52f));
-                Image playersImage = players.GetComponent<Image>();
-                if (playersImage != null)
-                {
-                    // The original strip artwork has "2 a 6" baked in, so only its shape is replaced.
-                    playersImage.sprite = rounded; playersImage.type = Image.Type.Sliced; playersImage.preserveAspect = false;
-                    playersImage.color = chip; playersImage.enabled = true;
-                }
-                TMP_Text playersLabel = players.GetComponentInChildren<TMP_Text>(true);
-                if (playersLabel != null)
-                {
-                    UISkin.Place(playersLabel.rectTransform, playersRect, Vector2.zero, new Vector2(480f, 44f));
-                    UISkin.Style(playersLabel, body, 22f, ink, TextAlignmentOptions.Center);
-                }
-            }
-
-            // Buttons: pills at their own proportions, primary first, placed in the card (layout group off).
-            var buttons = (RectTransform)newGameButton.transform.parent;
-            if (buttons.TryGetComponent(out LayoutGroup layout)) layout.enabled = false;
-            buttons.anchorMin = buttons.anchorMax = buttons.pivot = new Vector2(.5f, .5f);
-            buttons.anchoredPosition = Vector2.zero; buttons.sizeDelta = CardSize;
-            UISkin.PillButton(newGameButton, theme != null ? theme.menuGreen : null, buttons, new Vector2(0f, 82f), 452f, null, title, 50f, Color.white, greenOutline);
-            UISkin.PillButton(continueButton, theme != null ? theme.menuBlue : null, buttons, new Vector2(0f, -52f), 452f, null, title, 50f, Color.white, navy);
-            UISkin.PillButton(exitButton, theme != null ? theme.menuSilver : null, buttons, new Vector2(0f, -184f), 452f, null, title, 46f, ink, null);
-            RefreshLabels();
-
-            UISkin.Place(feedbackLabel.rectTransform, card, new Vector2(0f, -296f), new Vector2(520f, 44f));
-            UISkin.Style(feedbackLabel, body, 22f, secondary, TextAlignmentOptions.Center);
+            MenuPanelArt art = theme != null ? theme.menuPanelArt : null;
+            if (art != null && art.IsComplete) BuildMenuPanel(card, art, body);
+            else Debug.LogWarning("MenuPanelArt ausente ou incompleto no GameplayTheme: o painel \"Vamos jogar?\" mantém o visual da cena.", this);
 
             // ---- Logo + tagline on the left. ----
             Transform left = content.Find("LeftContent");
@@ -123,9 +106,46 @@ namespace Memora.Views
                 }
             }
 
-            // ---- Confirmation: same title card, buttons side by side. ----
+            // ---- Confirmation: the approved frame and buttons ("Novo jogo" green, "Cancelar" blue). ----
             if (confirmationPanel.TryGetComponent(out Image dim)) dim.color = Pick(t => t.pauseDim, new Color32(16, 43, 73, 150));
             var confirmCard = (RectTransform)confirmationTitle.transform.parent;
+            if (art != null && art.HasFrame) BuildConfirmation(confirmCard, art, body);
+            else BuildLegacyConfirmation(confirmCard, rounded, title, body, ink, greenOutline, skyOutline);
+            confirmationModal = confirmationPanel.GetComponent<ModalAnimator>();
+            if (confirmationModal == null) confirmationModal = confirmationPanel.AddComponent<ModalAnimator>();
+            // The card is already scaled by the panel's own layout fitter, so the modal only fades.
+            confirmationModal.Configure(null, null, theme != null ? theme.modalSeconds * .8f : .2f);
+        }
+
+        /// <summary>
+        /// "Começar de novo?" in the approved language: frame with blue header and sparkles, the message centred on
+        /// the cream body, then "Cancelar" (secondary, blue) and "Novo jogo" (primary, green with the play icon).
+        /// </summary>
+        private void BuildConfirmation(RectTransform card, MenuPanelArt art, TMP_FontAsset font)
+        {
+            card.sizeDelta = ConfirmFrameSize;
+            MemoraPanelStyle.Frame(card, art, ConfirmScale);
+            MemoraPanelStyle.HeaderTitle(confirmationTitle, card, art, ConfirmScale, font, 50f, 480f);
+            float top = ConfirmFrameSize.y * .5f;
+            float bodyTop = top - MemoraPanelStyle.HeaderHeight(art, ConfirmScale);
+            float buttonsY = -top + 40f + ConfirmButtonSize.y * .5f;
+            float buttonsTop = buttonsY + ConfirmButtonSize.y * .5f;
+            UISkin.Place(confirmationMessage.rectTransform, card, new Vector2(0f, (bodyTop + buttonsTop) * .5f), new Vector2(600f, bodyTop - buttonsTop - 20f));
+            UISkin.Style(confirmationMessage, font, 28f, Navy, TextAlignmentOptions.Center);
+            confirmationMessage.fontSizeMin = 22f;
+            var actions = (RectTransform)cancelButton.transform.parent;
+            if (actions.TryGetComponent(out LayoutGroup actionLayout)) actionLayout.enabled = false;
+            UISkin.Place(actions, card, Vector2.zero, ConfirmFrameSize);
+            float x = ConfirmButtonSize.x * .5f + 12f;
+            UISkin.Place((RectTransform)cancelButton.transform, actions, new Vector2(-x, buttonsY), ConfirmButtonSize);
+            UISkin.Place((RectTransform)confirmButton.transform, actions, new Vector2(x, buttonsY), ConfirmButtonSize);
+            MemoraPanelStyle.CapsuleButton(cancelButton, art.continueButton, null, ConfirmButtonSize, font, 38f, Color.white, MemoraPanelStyle.BlueOutline);
+            MemoraPanelStyle.CapsuleButton(confirmButton, art.newGameButton, art.playIcon, ConfirmButtonSize, font, 38f, Color.white, MemoraPanelStyle.GreenOutline);
+        }
+
+        /// <summary>Previous confirmation look, kept only for a theme without the panel artwork.</summary>
+        private void BuildLegacyConfirmation(RectTransform confirmCard, Sprite rounded, TMP_FontAsset title, TMP_FontAsset body, Color ink, Color greenOutline, Color skyOutline)
+        {
             // Same deep-blue palette as the menu card it opens over.
             UISkin.HeaderCard(confirmCard, rounded, ConfirmSize, ConfirmHeader, Pick(t => t.skyFrame, new Color32(36, 99, 196, 255)),
                 Pick(t => t.skyBody, new Color32(251, 249, 244, 255)), Pick(t => t.skyRim, new Color32(236, 244, 255, 255)));
@@ -139,10 +159,93 @@ namespace Memora.Views
             UISkin.Place(actions, confirmCard, Vector2.zero, ConfirmSize);
             UISkin.PillButton(cancelButton, theme != null ? theme.menuSilver : null, actions, new Vector2(-170f, -142f), 300f, null, title, 32f, ink, null);
             UISkin.PillButton(confirmButton, theme != null ? theme.menuGreen : null, actions, new Vector2(170f, -142f), 300f, null, title, 34f, Color.white, greenOutline);
-            confirmationModal = confirmationPanel.GetComponent<ModalAnimator>();
-            if (confirmationModal == null) confirmationModal = confirmationPanel.AddComponent<ModalAnimator>();
-            // The card is already scaled by the panel's own layout fitter, so the modal only fades.
-            confirmationModal.Configure(null, null, theme != null ? theme.modalSeconds * .8f : .2f);
+        }
+
+        /// <summary>
+        /// "Vamos jogar?" panel as in the reference: the blue 3D edge behind, the panel artwork (cards on top, blue
+        /// header with sparkles, cream body, bushes), the title in white with a navy outline, the three capsule
+        /// buttons with their icons, and the feedback line between the bushes. The player-count line is not shown.
+        /// </summary>
+        private void BuildMenuPanel(RectTransform card, MenuPanelArt art, TMP_FontAsset font)
+        {
+            menuCard = card;
+            card.anchorMin = card.anchorMax = card.pivot = new Vector2(.5f, .5f);
+            card.sizeDelta = art.panel.rect.size;
+            card.anchoredPosition = PanelPosition;
+            menuCardPosition = card.anchoredPosition;
+            // The old card graphics give way to the artwork (the root keeps its RectTransform and children).
+            if (card.TryGetComponent(out Image root)) root.enabled = false;
+            foreach (Shadow effect in card.GetComponents<Shadow>()) effect.enabled = false;
+
+            Image panel = UISkin.Picture("PanelArt", card, art.panel, Vector2.zero, art.panel.rect.size);
+            panel.transform.SetAsFirstSibling();
+            Image depth = UISkin.Picture("PanelDepth", card, art.panelDepth, DepthOffset, art.panelDepth.rect.size);
+            depth.color = DepthBlue;
+            UISkin.AddShadow(depth, new Vector2(0f, -8f), .28f);
+            depth.transform.SetAsFirstSibling();
+
+            TMP_Text heading = FindLabel(card, "MenuHeading");
+            if (heading != null)
+            {
+                heading.gameObject.SetActive(true);
+                heading.text = "Vamos jogar?";
+                // Same footprint as the reference title (about 444 x 85 with its outline), between the two sparkles.
+                UISkin.Place(heading.rectTransform, card, new Vector2(4.5f, 225f), new Vector2(440f, 90f));
+                MemoraPanelStyle.ArtLabel(heading, font, 66f, 54f, Color.white, TitleOutline, .3f);
+                MemoraPanelStyle.Underlay(heading, TitleShadow);
+            }
+
+            var buttons = (RectTransform)newGameButton.transform.parent;
+            if (buttons.TryGetComponent(out LayoutGroup layout)) layout.enabled = false;
+            UISkin.Place(buttons, card, Vector2.zero, card.sizeDelta);
+            StyleArtButton(newGameButton, buttons, art.newGameButton, art.playIcon, NewGameLayout, font);
+            StyleArtButton(continueButton, buttons, art.continueButton, art.folderIcon, ContinueLayout, font);
+            StyleArtButton(exitButton, buttons, art.exitButton, art.exitIcon, ExitLayout, font);
+            if (art.newGameSparkle != null)
+            {
+                Image sparkle = UISkin.Picture("Sparkle", newGameButton.transform, art.newGameSparkle, SparkleOffset, art.newGameSparkle.rect.size);
+                sparkle.transform.SetAsLastSibling();
+            }
+            RefreshLabels();
+
+            // Status messages (save found, errors) stay available, quietly, between the bushes.
+            UISkin.Place(feedbackLabel.rectTransform, card, new Vector2(0f, -336f), new Vector2(300f, 44f));
+            UISkin.Style(feedbackLabel, font, 20f, FeedbackInk, TextAlignmentOptions.Center);
+            feedbackLabel.fontSizeMin = 16f;
+            feedbackLabel.transform.SetAsLastSibling();
+
+            // Removed from this design on purpose.
+            Transform players = card.Find("LocalPlayers");
+            if (players != null) players.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// A scene button dressed with its capsule artwork (text-free), an icon on the left and a TMP label. OnClick,
+        /// navigation and the button object are untouched; hover/press stay small (MenuButtonFeedback scale and a
+        /// light press tint), and a disabled button greys out.
+        /// </summary>
+        private static void StyleArtButton(Button button, Transform parent, Sprite capsule, Sprite icon, MenuButtonLayout look, TMP_FontAsset font)
+        {
+            var rect = (RectTransform)button.transform;
+            UISkin.Place(rect, parent, look.Position, capsule.rect.size);
+            Image image = button.GetComponent<Image>();
+            image.sprite = capsule; image.type = Image.Type.Simple; image.preserveAspect = false;
+            image.color = Color.white; image.raycastTarget = true;
+            MemoraPanelStyle.Interaction(button, image);
+
+            Image iconImage = UISkin.Picture("Icon", rect, icon, look.IconOffset, icon.rect.size);
+            iconImage.transform.SetAsFirstSibling();
+
+            TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                UISkin.Place(label.rectTransform, rect, look.LabelOffset, look.LabelSize);
+                MemoraPanelStyle.ArtLabel(label, font, ButtonFontSize, 44f, look.Text, look.Outline, look.Outline.a > 0f ? .26f : 0f);
+                // White labels get the same soft 3D drop as the title, in their own outline colour.
+                if (look.Outline.a > 0f) MemoraPanelStyle.Underlay(label, Color.Lerp(look.Outline, Color.black, .25f));
+                foreach (Shadow legacy in label.GetComponents<Shadow>()) legacy.enabled = false;
+                label.transform.SetAsLastSibling();
+            }
         }
 
         private IEnumerator Start()

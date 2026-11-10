@@ -82,6 +82,7 @@ namespace Memora.Views
             confirmationTitle.text = title;
             confirmationMessage.text = message;
             confirmationAcceptLabel.text = accept;
+            Memora.UI.MemoraPanelStyle.PlaceSparkles(confirmationTitle);
             if (confirmationModal != null) confirmationModal.Show();
             else confirmationPanel.SetActive(true);
             Select(cancelButton);
@@ -97,13 +98,19 @@ namespace Memora.Views
 
         public void FocusDefault() => Select(newGameButton);
 
-        /// <summary>A disabled button (e.g. "Continuar" without a save) also dims its label, not only its pill.</summary>
+        /// <summary>
+        /// A disabled button (e.g. "Continuar" without a save) also dims its label and its decorations (icon,
+        /// sparkle), not only its capsule.
+        /// </summary>
         private void RefreshLabels()
         {
             foreach (Button button in new[] { newGameButton, continueButton, exitButton })
             {
                 TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
                 if (label != null) label.alpha = button.interactable ? 1f : .55f;
+                foreach (Image decoration in button.GetComponentsInChildren<Image>(true))
+                    if (decoration.gameObject != button.gameObject)
+                        decoration.color = new Color(1f, 1f, 1f, button.interactable ? 1f : .5f);
             }
         }
 

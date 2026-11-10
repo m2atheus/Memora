@@ -58,10 +58,10 @@ namespace Memora.Tests
             for (int step = 0; step < 3; step++) journey.TryAdvance(1);
             Assert.That(journey.Houses, Is.EqualTo(new[] { 1, 4, 1 }), "Advancing one player never moves the others.");
             journey.Restore(new[] { 4, 11, 15 });
-            Assert.That(BoardJourney.PairCountFor(journey.HouseOf(0)), Is.EqualTo(2), "Houses 1-5: initial challenges.");
-            Assert.That(BoardJourney.PairCountFor(journey.HouseOf(1)), Is.EqualTo(4), "Houses 11-15: advanced challenges.");
+            Assert.That(BoardJourney.PairCountFor(journey.HouseOf(0)), Is.EqualTo(4), "Houses 1-5: initial challenges (2 pairs doubled).");
+            Assert.That(BoardJourney.PairCountFor(journey.HouseOf(1)), Is.EqualTo(8), "Houses 11-15: advanced challenges (4 pairs doubled).");
             for (int house = 1; house <= 15; house++)
-                Assert.That(BoardJourney.PairCountFor(house), Is.EqualTo(house <= 5 ? 2 : house <= 10 ? 3 : 4));
+                Assert.That(BoardJourney.PairCountFor(house), Is.EqualTo(house <= 5 ? 4 : house <= 10 ? 6 : 8));
             Assert.That(journey.IsPlayerFinished(2), Is.True);
             Assert.That(journey.TryAdvance(2), Is.False, "Nobody goes past house 15.");
             Assert.That(journey.HouseOf(2), Is.EqualTo(15));
@@ -165,7 +165,7 @@ namespace Memora.Tests
             Assert.That(game.Turns.TryBeginChallenge() && game.Turns.TryCompleteChallenge(out _), Is.True);
             Assert.That(game.TryCompleteBoardChallenge(), Is.True);
             Assert.That(game.Journey.Houses, Is.EqualTo(new[] { 15, 13 }));
-            Assert.That(game.Scores.Score, Is.EqualTo(40), "Cooperative score from the mover's own difficulty.");
+            Assert.That(game.Scores.Score, Is.EqualTo(80), "Cooperative score from the mover's own difficulty (8 pairs x 10).");
             Assert.That(game.StateMachine.CurrentState, Is.EqualTo(GameState.Playing), "One arrival does not end the match.");
             for (int i = 0; i < 2; i++)
             {

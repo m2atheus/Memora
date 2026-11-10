@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security;
 using System.Text;
+using Memora.Gameplay;
 using Memora.Models;
 using Memora.Multiplayer;
 using UnityEngine;
@@ -56,7 +57,8 @@ namespace Memora.Core
                     return new SaveLoadResult(SaveStatus.Incompatible, null, "O progresso salvo é de outra versão do jogo.");
                 if (!TryValidate(data, out string error))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, error);
-                // Version-1 progress (shared house) is kept and converted to individual houses, never discarded.
+                // Version-1 progress (shared house) is converted to individual houses, and versions 1-2 receive their
+                // special cards on continue: old progress is kept, never discarded.
                 data.MigrateLegacy();
                 if (!TryValidate(data, out error))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, error);
@@ -128,7 +130,11 @@ namespace Memora.Core
                 || data.boardCompletedChallenges < 0 || data.boardCompletedChallenges > 15
                 || data.levelProgress != Math.Min(data.boardCompletedChallenges, 14)
                 || (data.checkpoint == "board-finished") != (data.boardCompletedChallenges == 15))) return false;
-            if (board && data.version == SaveData.CurrentVersion && !ValidIndividualBoard(data)) return false;            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (board && data.version >= SaveData.IndividualHousesVersion && !ValidIndividualBoard(data)) return false;
+            // Version 3: a planned distribution must be well formed (houses 1-14, one card per house, known effects).
+            if (data.version == SaveData.CurrentVersion && data.specialCardsPlanned
+                && !SpecialCardPlan.TryFromSaved(data.specialCards, out _)) return false;
+            var ids = new HashSet<string>(StringComparer.Ordinal);
             var characters = new HashSet<string>(StringComparer.Ordinal);
             foreach (SavedPlayerData player in data.players)
             {

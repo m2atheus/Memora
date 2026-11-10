@@ -1,0 +1,415 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e7a1c9b2d6f4a8e9b3c5d7f1a2b4c6e, type: 3}
+  m_Name: CartasEducativasFase1
+  m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.EducationalCardBank
+  entries:
+  - id: abelha
+    displayName: "Abelha"
+    image: {fileID: 21300000, guid: 02b8f33b4513496bafe5e3153cb90608, type: 3}
+    theme: natureza
+    group: abelha-mel
+  - id: mel
+    displayName: "Mel"
+    image: {fileID: 21300000, guid: 4a509e5649bd4fe6b403679c1b6b833e, type: 3}
+    theme: natureza
+    group: abelha-mel
+  - id: vaca
+    displayName: "Vaca"
+    image: {fileID: 21300000, guid: b7270803b637403a9cac401e80d075a8, type: 3}
+    theme: natureza
+    group: vaca-leite
+  - id: leite
+    displayName: "Leite"
+    image: {fileID: 21300000, guid: b6928dd19a5249919fbc05e5ea9fbabe, type: 3}
+    theme: natureza
+    group: vaca-leite
+  - id: galinha
+    displayName: "Galinha"
+    image: {fileID: 21300000, guid: 3ec37fffb3d14fcd828b27a681739da8, type: 3}
+    theme: natureza
+    group: galinha-ovo
+  - id: ovo
+    displayName: "Ovo"
+    image: {fileID: 21300000, guid: f4c563301ef94877b404776bbc67fb2f, type: 3}
+    theme: natureza
+    group: galinha-ovo
+  - id: peixe
+    displayName: "Peixe"
+    image: {fileID: 21300000, guid: 477bb0f57e0c462aaef7f110d9f600aa, type: 3}
+    theme: natureza
+    group: peixe-agua
+  - id: agua
+    displayName: "\xC1gua"
+    image: {fileID: 21300000, guid: 6a0d7b8c7f0f444fa2e08103fc561b26, type: 3}
+    theme: natureza
+    group: peixe-agua
+  - id: passaro
+    displayName: "P\xE1ssaro"
+    image: {fileID: 21300000, guid: 1df16f2b35d64b6195295a24efeb79d5, type: 3}
+    theme: natureza
+    group: passaro-ninho
+  - id: ninho
+    displayName: "Ninho"
+    image: {fileID: 21300000, guid: 16526223fca347bfbb8bf14aef42967b, type: 3}
+    theme: natureza
+    group: passaro-ninho
+  - id: borboleta
+    displayName: "Borboleta"
+    image: {fileID: 21300000, guid: f61a48debb35443e98ff9d7a741ae8e8, type: 3}
+    theme: natureza
+    group: borboleta-lagarta
+  - id: lagarta
+    displayName: "Lagarta"
+    image: {fileID: 21300000, guid: ab3477ea7e8b483787a5c37c06b09c9d, type: 3}
+    theme: natureza
+    group: borboleta-lagarta
+  - id: semente
+    displayName: "Semente"
+    image: {fileID: 21300000, guid: 97c436f377f247658a81b541a439dece, type: 3}
+    theme: natureza
+    group: semente-planta
+  - id: planta
+    displayName: "Planta"
+    image: {fileID: 21300000, guid: a366bc69e4e046d0b3deafbe8aee8a48, type: 3}
+    theme: natureza
+    group: semente-planta
+  - id: nuvem
+    displayName: "Nuvem"
+    image: {fileID: 21300000, guid: 8f494aaf307c4624882f6f9e1350f9be, type: 3}
+    theme: natureza
+    group: nuvem-chuva
+  - id: chuva
+    displayName: "Chuva"
+    image: {fileID: 21300000, guid: c57d10e5e5fc458987d31c5e39ebe272, type: 3}
+    theme: natureza
+    group: nuvem-chuva
+  - id: coracao
+    displayName: "Cora\xE7\xE3o"
+    image: {fileID: 21300000, guid: 65df8f1c60fd4827a0205867f56c8e8e, type: 3}
+    theme: corpo
+    group: coracao-sangue
+  - id: sangue
+    displayName: "Sangue"
+    image: {fileID: 21300000, guid: 69ef27b1794a43e3a9a9d9217e2a9a87, type: 3}
+    theme: corpo
+    group: coracao-sangue
+  - id: pulmao
+    displayName: "Pulm\xE3o"
+    image: {fileID: 21300000, guid: e9ac1f6d35b94902b7603da179ea2462, type: 3}
+    theme: corpo
+    group: pulmao-respiracao
+  - id: respiracao
+    displayName: "Respira\xE7\xE3o"
+    image: {fileID: 21300000, guid: 02a429245bbe447eba0b917187608e29, type: 3}
+    theme: corpo
+    group: pulmao-respiracao
+  - id: olho
+    displayName: "Olho"
+    image: {fileID: 21300000, guid: 1c771c82d0b740e28cd2e318c81b4565, type: 3}
+    theme: corpo
+    group: olho-visao
+  - id: visao
+    displayName: "Vis\xE3o"
+    image: {fileID: 21300000, guid: 023eebfb1aba4f3cb9e1a38a398794bf, type: 3}
+    theme: corpo
+    group: olho-visao
+  - id: ouvido
+    displayName: "Ouvido"
+    image: {fileID: 21300000, guid: 9be2f9ff6ec24d89be9ce067a7be34b8, type: 3}
+    theme: corpo
+    group: ouvido-audicao
+  - id: audicao
+    displayName: "Audi\xE7\xE3o"
+    image: {fileID: 21300000, guid: 4ce0e41c3c9844fea45d2df131aae09c, type: 3}
+    theme: corpo
+    group: ouvido-audicao
+  - id: dente
+    displayName: "Dente"
+    image: {fileID: 21300000, guid: c48330a6390a465d99ca68e20f078f34, type: 3}
+    theme: corpo
+    group: dente-escovacao
+  - id: escovacao
+    displayName: "Escova\xE7\xE3o"
+    image: {fileID: 21300000, guid: b32be5db5c9a484cabeaad7c983a292c, type: 3}
+    theme: corpo
+    group: dente-escovacao
+  - id: sabonete
+    displayName: "Sabonete"
+    image: {fileID: 21300000, guid: d4e3f3eea977435e99d9cb3044d55b75, type: 3}
+    theme: corpo
+    group: sabonete-higiene
+  - id: higiene
+    displayName: "Higiene"
+    image: {fileID: 21300000, guid: 24924c00505842bdb0f9fc4ac320da6a, type: 3}
+    theme: corpo
+    group: sabonete-higiene
+  - id: maca
+    displayName: "Ma\xE7\xE3"
+    image: {fileID: 21300000, guid: 8ea2944496734af19399d732ebee2a66, type: 3}
+    theme: corpo
+    group: maca-vitamina
+  - id: vitamina
+    displayName: "Vitamina"
+    image: {fileID: 21300000, guid: 6d616bad37604d93bce3a6296a74799a, type: 3}
+    theme: corpo
+    group: maca-vitamina
+  - id: esqueleto
+    displayName: "Esqueleto"
+    image: {fileID: 21300000, guid: 7b2d3ffa2c524039a2df2d8ef7da341d, type: 3}
+    theme: corpo
+    group: esqueleto-ossos
+  - id: ossos
+    displayName: "Ossos"
+    image: {fileID: 21300000, guid: af83333feb434e448db40242d7295022, type: 3}
+    theme: corpo
+    group: esqueleto-ossos
+  - id: livro
+    displayName: "Livro"
+    image: {fileID: 21300000, guid: 2c0b720a06f2475f926637a8fa614de8, type: 3}
+    theme: escola
+    group: livro-leitura
+  - id: leitura
+    displayName: "Leitura"
+    image: {fileID: 21300000, guid: 9fba4cd88b8946f4b4dbdd0f82e13c55, type: 3}
+    theme: escola
+    group: livro-leitura
+  - id: lapis
+    displayName: "L\xE1pis"
+    image: {fileID: 21300000, guid: 4e866e4c44f54ddb86af0827c5e02e30, type: 3}
+    theme: escola
+    group: lapis-escrita
+  - id: escrita
+    displayName: "Escrita"
+    image: {fileID: 21300000, guid: f39b36b6d9df40cb9f042fc9ccc7bcdd, type: 3}
+    theme: escola
+    group: lapis-escrita
+  - id: pincel
+    displayName: "Pincel"
+    image: {fileID: 21300000, guid: b9922cdd28cd4f539fe081106da3827d, type: 3}
+    theme: escola
+    group: pincel-pintura
+  - id: pintura
+    displayName: "Pintura"
+    image: {fileID: 21300000, guid: e792015b2db24493ad7c104bdfdd1cc5, type: 3}
+    theme: escola
+    group: pincel-pintura
+  - id: tesoura
+    displayName: "Tesoura"
+    image: {fileID: 21300000, guid: c20bce90c34343e0977da65d8810b842, type: 3}
+    theme: escola
+    group: tesoura-recorte
+  - id: recorte
+    displayName: "Recorte"
+    image: {fileID: 21300000, guid: 70523aaadb664e71ad3921abc160abd3, type: 3}
+    theme: escola
+    group: tesoura-recorte
+  - id: microscopio
+    displayName: "Microsc\xF3pio"
+    image: {fileID: 21300000, guid: 187093c3ee5e465fbede334f7be15fed, type: 3}
+    theme: escola
+    group: microscopio-ciencia
+  - id: ciencia
+    displayName: "Ci\xEAncia"
+    image: {fileID: 21300000, guid: f4da69a3b6d248379f177303217af810, type: 3}
+    theme: escola
+    group: microscopio-ciencia
+  - id: globo
+    displayName: "Globo"
+    image: {fileID: 21300000, guid: ffe1275ed55c48a19b121dad389d7f8a, type: 3}
+    theme: escola
+    group: globo-geografia
+  - id: geografia
+    displayName: "Geografia"
+    image: {fileID: 21300000, guid: 3410c9a29bbd4fec85b5a6dc404b1eae, type: 3}
+    theme: escola
+    group: globo-geografia
+  - id: relogio
+    displayName: "Rel\xF3gio"
+    image: {fileID: 21300000, guid: 16788ab93fe5486cb1df388532c2e97f, type: 3}
+    theme: escola
+    group: relogio-horas
+  - id: horas
+    displayName: "Horas"
+    image: {fileID: 21300000, guid: 2ef32c614f0940f2a551bfe63386ff4b, type: 3}
+    theme: escola
+    group: relogio-horas
+  - id: regua
+    displayName: "R\xE9gua"
+    image: {fileID: 21300000, guid: f8c69e131ded4637bbab8f9282c0f968, type: 3}
+    theme: escola
+    group: regua-medida
+  - id: medida
+    displayName: "Medida"
+    image: {fileID: 21300000, guid: 5a4bd824ec2740f488d64a1ad9c27f1f, type: 3}
+    theme: escola
+    group: regua-medida
+  - id: triangulo
+    displayName: "Tri\xE2ngulo"
+    image: {fileID: 21300000, guid: d9c396520be74893b911982c0c880045, type: 3}
+    theme: ciencias
+    group: triangulo-tres_lados
+  - id: tres_lados
+    displayName: "3 lados"
+    image: {fileID: 21300000, guid: beccfd2d8ddc417d80bc7a05cba21af7, type: 3}
+    theme: ciencias
+    group: triangulo-tres_lados
+  - id: quadrado
+    displayName: "Quadrado"
+    image: {fileID: 21300000, guid: 42fdfdec60694f0c9209485ff2198fc2, type: 3}
+    theme: ciencias
+    group: quadrado-quatro_lados
+  - id: quatro_lados
+    displayName: "4 lados"
+    image: {fileID: 21300000, guid: b03444d3273749cab1b45fefe2b6334a, type: 3}
+    theme: ciencias
+    group: quadrado-quatro_lados
+  - id: bussola
+    displayName: "B\xFAssola"
+    image: {fileID: 21300000, guid: dcfff09b4a12439a967724ef635cc45d, type: 3}
+    theme: ciencias
+    group: bussola-norte
+  - id: norte
+    displayName: "Norte"
+    image: {fileID: 21300000, guid: 25df2d45dcaf42578a3ac9200bfbbced, type: 3}
+    theme: ciencias
+    group: bussola-norte
+  - id: termometro
+    displayName: "Term\xF4metro"
+    image: {fileID: 21300000, guid: 3c89f50f60f54c03b2114d49fd5211df, type: 3}
+    theme: ciencias
+    group: termometro-temperatura
+  - id: temperatura
+    displayName: "Temperatura"
+    image: {fileID: 21300000, guid: 824442be421d48978a5495b595d88b0e, type: 3}
+    theme: ciencias
+    group: termometro-temperatura
+  - id: sol
+    displayName: "Sol"
+    image: {fileID: 21300000, guid: ed8ccc29d3464c199c4b4f51c365c13d, type: 3}
+    theme: ciencias
+    group: sol-dia
+  - id: dia
+    displayName: "Dia"
+    image: {fileID: 21300000, guid: 7d2a26b1e72d423cb7040a18db13fe76, type: 3}
+    theme: ciencias
+    group: sol-dia
+  - id: lua
+    displayName: "Lua"
+    image: {fileID: 21300000, guid: f6c8e4a0b6534c73acfe3ffd609df48f, type: 3}
+    theme: ciencias
+    group: lua-noite
+  - id: noite
+    displayName: "Noite"
+    image: {fileID: 21300000, guid: 2502509a19a44ab2aa33946d1357fa99, type: 3}
+    theme: ciencias
+    group: lua-noite
+  - id: ima
+    displayName: "\xCDm\xE3"
+    image: {fileID: 21300000, guid: 2ccad99d0b0c4dbd8201325150266dc5, type: 3}
+    theme: ciencias
+    group: ima-metal
+  - id: metal
+    displayName: "Metal"
+    image: {fileID: 21300000, guid: 4ccdc817d5164c009a1534f3d722d9bd, type: 3}
+    theme: ciencias
+    group: ima-metal
+  - id: vulcao
+    displayName: "Vulc\xE3o"
+    image: {fileID: 21300000, guid: ecb6dfa6396742b6a5f89e040ae8e090, type: 3}
+    theme: ciencias
+    group: vulcao-lava
+  - id: lava
+    displayName: "Lava"
+    image: {fileID: 21300000, guid: daf1fb782dd34da6b4762b87670f337e, type: 3}
+    theme: ciencias
+    group: vulcao-lava
+  - id: professor
+    displayName: "Professor"
+    image: {fileID: 21300000, guid: d78ebf300b81460f9270c397bc9b4c65, type: 3}
+    theme: comunidade
+    group: professor-escola
+  - id: escola
+    displayName: "Escola"
+    image: {fileID: 21300000, guid: b41f43df3c9c49118a44d61f1aa2019b, type: 3}
+    theme: comunidade
+    group: professor-escola
+  - id: medico
+    displayName: "M\xE9dico"
+    image: {fileID: 21300000, guid: cd84f95147784b898615a56e3ca0f84a, type: 3}
+    theme: comunidade
+    group: medico-hospital
+  - id: hospital
+    displayName: "Hospital"
+    image: {fileID: 21300000, guid: 479dbe61353f4067903728ad53c9349f, type: 3}
+    theme: comunidade
+    group: medico-hospital
+  - id: bombeiro
+    displayName: "Bombeiro"
+    image: {fileID: 21300000, guid: dc448e11f0a54b79aa55471ef24cb294, type: 3}
+    theme: comunidade
+    group: bombeiro-incendio
+  - id: incendio
+    displayName: "Inc\xEAndio"
+    image: {fileID: 21300000, guid: 788df19c206f4e5fa8c8a7883bbb3096, type: 3}
+    theme: comunidade
+    group: bombeiro-incendio
+  - id: astronauta
+    displayName: "Astronauta"
+    image: {fileID: 21300000, guid: 84f1a3c1a3da425bb59c6033037e4bc9, type: 3}
+    theme: comunidade
+    group: astronauta-espaco
+  - id: espaco
+    displayName: "Espa\xE7o"
+    image: {fileID: 21300000, guid: 3aafd0139c174f489d58c7d2b411fb71, type: 3}
+    theme: comunidade
+    group: astronauta-espaco
+  - id: agricultor
+    displayName: "Agricultor"
+    image: {fileID: 21300000, guid: 14279480c86d4f4895eee38c8af51de9, type: 3}
+    theme: comunidade
+    group: agricultor-horta
+  - id: horta
+    displayName: "Horta"
+    image: {fileID: 21300000, guid: 7d24c42ee1b04ecb9321f1fe803246c2, type: 3}
+    theme: comunidade
+    group: agricultor-horta
+  - id: semaforo
+    displayName: "Sem\xE1foro"
+    image: {fileID: 21300000, guid: cc6d67a58b4d4477b66ae6abf4eccfa2, type: 3}
+    theme: comunidade
+    group: semaforo-transito
+  - id: transito
+    displayName: "Tr\xE2nsito"
+    image: {fileID: 21300000, guid: 331e688b890d41b7b9c81cd92b2db88e, type: 3}
+    theme: comunidade
+    group: semaforo-transito
+  - id: lixeira
+    displayName: "Lixeira"
+    image: {fileID: 21300000, guid: dee13210e1af4c3e8ab3b2b0ba821895, type: 3}
+    theme: comunidade
+    group: lixeira-reciclagem
+  - id: reciclagem
+    displayName: "Reciclagem"
+    image: {fileID: 21300000, guid: a5d37710f5e04f979a81ca6a09477cc9, type: 3}
+    theme: comunidade
+    group: lixeira-reciclagem
+  - id: policial
+    displayName: "Policial"
+    image: {fileID: 21300000, guid: dc08bfd4cf6b4b8bb46e4d0ad5c9af87, type: 3}
+    theme: comunidade
+    group: policial-seguranca
+  - id: seguranca
+    displayName: "Seguran\xE7a"
+    image: {fileID: 21300000, guid: afbf6e91445d4ea2aafaf89c7960d667, type: 3}
+    theme: comunidade
+    group: policial-seguranca

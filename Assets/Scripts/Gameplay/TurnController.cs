@@ -41,6 +41,12 @@ namespace Memora.Gameplay
         public int ActiveHouse => ActiveIndex >= 0 && ActiveIndex < journey.PlayerCount ? journey.HouseOf(ActiveIndex) : 1;
         public int ActivePairCount => BoardJourney.PairCountFor(ActiveHouse);
         public bool IsBusy => Phase == TurnPhase.Challenge || Phase == TurnPhase.Advancing;
+        /// <summary>House where the running challenge opened (its special card belongs to this house).</summary>
+        public int ChallengeHouse { get; private set; }
+        /// <summary>Pairs of the running challenge, fixed when it opened even if a special card moves the piece.</summary>
+        public int ChallengePairCount { get; private set; }
+        /// <summary>"Passar a vez" only makes sense when another player who has not arrived can take the turn.</summary>
+        public bool CanSkipTurn => journey.UnfinishedCount > 1;
 
         /// <summary>Call after configuring or restoring roster and journey.</summary>
         public void Reset()
@@ -58,6 +64,41 @@ namespace Memora.Gameplay
             if (Phase != TurnPhase.Idle || journey.IsFinished || ActiveIndex < 0 || journey.IsPlayerFinished(ActiveIndex)) return false;
             Phase = TurnPhase.Challenge;
             TurnNumber++;
+            ChallengeHouse = ActiveHouse;
+            ChallengePairCount = ActivePairCount;
+            return true;
+        }
+
+        /// <summary>
+        /// Single place where special-card rules live. Only the active player is affected; the effect is committed
+        /// immediately (the caller animates afterwards), so it can never be applied twice or lost by saving.
+        /// Forward/back keep the challenge running unless the piece reaches the arrival; "Passar a vez" ends the
+        /// challenge without any advance and passes the turn to the next player who has not arrived.
+        /// </summary>
+        public bool TryApplySpecialCard(SpecialCardType type, out SpecialCardOutcome outcome)
+        {
+            outcome = default;
+            if (Phase != TurnPhase.Challenge || ActiveIndex < 0) return false;
+            int player = ActiveIndex;
+            int from = journey.HouseOf(player);
+            switch (type)
+            {
+                case SpecialCardType.ForwardOneHouse:
+                    if (!journey.TryAdvance(player)) return false;
+                    break;
+                case SpecialCardType.BackOneHouse:
+                    if (!journey.TryRetreat(player)) return false;
+                    break;
+                case SpecialCardType.SkipTurn:
+                    if (!CanSkipTurn) return false;
+                    break;
+                default:
+                    return false;
+            }
+            bool arrived = journey.IsPlayerFinished(player);
+            bool ends = type == SpecialCardType.SkipTurn || arrived;
+            if (ends) PassTurn();
+            outcome = new SpecialCardOutcome(type, player, from, journey.HouseOf(player), ends, arrived, ActiveIndex);
             return true;
         }
 

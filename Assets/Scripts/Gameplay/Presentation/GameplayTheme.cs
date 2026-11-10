@@ -27,6 +27,14 @@ namespace Memora.Gameplay
         public Sprite starWhite;
         public Sprite rays;
 
+        [Header("Cartas de memória")]
+        [Tooltip("Emblema \"Memória em Equipe\" (cartas e título) desenhado no verso de todas as cartas do desafio.")]
+        public Sprite cardBackEmblem;
+
+        [Header("Menu principal")]
+        [Tooltip("Arte do painel \"Vamos jogar?\" (painel, botões e ícones recortados da referência aprovada).")]
+        public Memora.UI.MenuPanelArt menuPanelArt;
+
         [Header("Botões do menu principal (compartilhados com a pausa)")]
         public Sprite menuGreen;
         public Sprite menuBlue;
