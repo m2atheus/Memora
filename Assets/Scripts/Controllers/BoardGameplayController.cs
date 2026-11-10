@@ -7,8 +7,16 @@ using UnityEngine;
 
 namespace Memora.Controllers
 {
+    /// <summary>
+    /// Scene flow for individual turns: the active player solves their own challenge, only their piece moves,
+    /// the logical advance is committed after the animation, then the turn passes to the next player who has
+    /// not arrived. The same flow serves solo matches (a one-player turn list).
+    /// </summary>
     public sealed class BoardGameplayController : MonoBehaviour, IMenuScreen
     {
+        private const float FirstRoundDelay = 1f;
+        private const float NextRoundDelay = .25f;
+        private const float TurnBannerSeconds = 1.6f;
         [SerializeField] private BoardPathView boardView;
         [SerializeField] private MemoryChallenge challenge;
         [SerializeField] private GameplayUI ui;
@@ -27,6 +35,7 @@ namespace Memora.Controllers
             ui.ReturnRequested += ReturnToMenu;
             challenge.Completed += OnChallengeCompleted;
             challenge.FeedbackChanged += ui.SetChallengeFeedback;
+            challenge.PairProgress += ui.SetPairProgress;
         }
         private void OnDisable()
         {
@@ -37,21 +46,31 @@ namespace Memora.Controllers
             ui.ReturnRequested -= ReturnToMenu;
             challenge.Completed -= OnChallengeCompleted;
             challenge.FeedbackChanged -= ui.SetChallengeFeedback;
+            challenge.PairProgress -= ui.SetPairProgress;
         }
         public void Initialize(MenuSession source)
         {
             session = source;
             GameManager game = source.Game;
-            boardView.Initialize(game.Players.Players, game.Journey.CurrentHouse);
-            PlaceLogicalPieces(game.Journey.CurrentHouse);
-            ui.Refresh(game);
-            ui.SetBoardHint("Uma equipe, uma aventura. Cada desafio faz todos avançarem!");
+            boardView.SetTheme(ui.Theme);
+            challenge.SetTheme(ui.Theme);
+            boardView.Initialize(game.Players.Players, game.Journey.Houses);
+            PlaceLogicalPieces();
+            RefreshTurnVisuals();
             if (game.Journey.IsFinished)
             {
                 game.StateMachine.TryTransitionTo(GameState.Finished);
+                boardView.SetActivePiece(null);
+                ui.SetRoundStatus(game.Turns.IsSolo ? "Chegou ao fim!" : "Todos chegaram!");
                 ui.ShowCompletion(game.Players.Players);
             }
-            else StartCoroutine(OpenNextRound());
+            else
+            {
+                ui.SetRoundStatus("Preparando o desafio...");
+                ui.SetBoardHint(game.Turns.IsSolo ? "Seu desafio está pronto! Cada desafio leva sua peça uma casa adiante."
+                    : "Cada um joga na sua vez. A equipe pode ajudar, e todos chegam juntos ao fim!");
+                StartCoroutine(OpenNextRound(FirstRoundDelay));
+            }
         }
         private IEnumerator WaitWhilePlaying(float seconds)
         {
@@ -63,42 +82,94 @@ namespace Memora.Controllers
             }
             while (!session.Game.IsPlaying) yield return null;
         }
-        private IEnumerator OpenNextRound()
+        /// <summary>Real-time wait that also runs after the match finished (state Finished, not Playing).</summary>
+        private static IEnumerator WaitWhilePlayingOrFinished(float seconds)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+        }
+        private IEnumerator OpenNextRound(float delay)
         {
             transitioning = true;
-            yield return WaitWhilePlaying(1f);
-            ui.ShowChallenge(session.Game);
-            challenge.Begin(session.Game, session.Game.Journey.PairCount, Random.Range(0, int.MaxValue));
+            yield return WaitWhilePlaying(delay);
+            GameManager game = session.Game;
+            // Only one challenge at a time, always owned by the active player.
+            if (!game.Turns.TryBeginChallenge()) { transitioning = false; yield break; }
+            RefreshTurnVisuals();
+            ui.HideTurnBanner();
+            ui.SetBoardHint(game.Turns.IsSolo ? "Seu desafio está pronto!" : $"Vez de {game.Turns.ActivePlayer.DisplayName}. A equipe pode ajudar!");
+            ui.SetRoundStatus("Desafio em andamento");
+            ui.ShowChallenge(game);
+            challenge.Begin(game, game.Turns.ActivePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo);
             transitioning = false;
         }
         private void OnChallengeCompleted()
         {
             if (transitioning || session == null || !session.Game.IsPlaying) return;
+            // The phase guard rejects repeated completion events: a solved challenge advances exactly once.
+            if (!session.Game.Turns.TryCompleteChallenge(out int destination)) return;
             transitioning = true;
-            StartCoroutine(CompleteRound());
+            StartCoroutine(CompleteRound(destination));
         }
-        private IEnumerator CompleteRound()
+        private IEnumerator CompleteRound(int destination)
         {
             GameManager game = session.Game;
+            int moverIndex = game.Turns.ActiveIndex;
+            PlayerData mover = game.Turns.ActivePlayer;
             ui.HideChallenge();
-            ui.SetBoardHint("Desafio concluído! A equipe avança junta.");
-            if (game.Journey.CurrentHouse < BoardJourney.HouseCount)
-                yield return boardView.MoveTo(game.Journey.CurrentHouse + 1, () => game.IsPlaying, PlaceLogicalPieces);
+            ui.SetRoundStatus("Peça avançando...");
+            ui.SetBoardHint(game.Turns.IsSolo ? "Desafio concluído! Sua peça avança." : $"Desafio concluído! {mover.DisplayName} avança uma casa.");
+            // Only the active piece walks; pieces sharing a house reorganize around it.
+            yield return boardView.MovePieceTo(mover.Id, destination, () => game.IsPlaying);
             while (!game.IsPlaying) yield return null;
-            if (!game.TryCompleteBoardChallenge()) { transitioning = false; yield break; }
+            // Commit after the animation. A pending advance may already have been committed by "save and exit".
+            if (game.Turns.Phase == TurnPhase.Advancing && !game.TryCompleteBoardChallenge()) { transitioning = false; yield break; }
+            if (game.Journey.IsFinished && game.IsPlaying) game.StateMachine.TryTransitionTo(GameState.Finished);
+            // Visual and logical positions always agree, even if the animation was cut short.
+            boardView.SetPieceHouse(mover.Id, game.Journey.HouseOf(moverIndex));
+            PlaceLogicalPieces();
             ui.Refresh(game);
             if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
             if (game.Journey.IsFinished)
             {
+                boardView.SetActivePiece(null);
                 transitioning = false;
+                ui.SetRoundStatus(game.Turns.IsSolo ? "Chegou ao fim!" : "Todos chegaram!");
+                ui.SetBoardHint(game.Turns.IsSolo ? "Você chegou à casa 15!" : "A equipe inteira chegou à casa 15!");
+                // A short beat so the arrival hop and its sparkles are seen before the celebration panel.
+                yield return WaitWhilePlayingOrFinished(.8f);
                 ui.ShowCompletion(game.Players.Players);
+                yield break;
             }
-            else yield return OpenNextRound();
+            yield return ShowTurnTransition(mover, game.Journey.IsPlayerFinished(moverIndex));
+            yield return OpenNextRound(NextRoundDelay);
         }
-        private void PlaceLogicalPieces(int house)
+        private IEnumerator ShowTurnTransition(PlayerData mover, bool moverArrived)
         {
-            foreach (PlayerData player in session.Game.Players.Players)
-                session.Game.TryPlacePlayer(player.Id, new BoardPosition(house - 1, 0));
+            GameManager game = session.Game;
+            PlayerData next = game.Turns.ActivePlayer;
+            RefreshTurnVisuals();
+            ui.SetRoundStatus(game.Turns.IsSolo ? "Próximo desafio a caminho" : "Sua vez está chegando!");
+            if (game.Turns.IsSolo)
+                ui.ShowTurnBanner("Desafio concluído!", "Prepare-se para o próximo desafio!", next);
+            else
+                ui.ShowTurnBanner(moverArrived ? $"{mover.DisplayName} chegou ao fim!" : "Desafio concluído!",
+                    $"Agora é a vez de {next.DisplayName}!", next);
+            yield return WaitWhilePlaying(TurnBannerSeconds);
+            ui.HideTurnBanner();
+        }
+        private void RefreshTurnVisuals()
+        {
+            GameManager game = session.Game;
+            ui.Refresh(game);
+            // The marker only helps when several pieces share the board.
+            boardView.SetActivePiece(game.Turns.IsSolo || game.Journey.IsFinished ? null : game.Turns.ActivePlayer.Id);
+        }
+        /// <summary>Mirrors each player's own house (Journey) into the logical board, including the final arrival.</summary>
+        private void PlaceLogicalPieces()
+        {
+            GameManager game = session.Game;
+            for (int i = 0; i < game.Players.Players.Count; i++)
+                game.Board.TryPlacePiece(game.Players.Players[i].Id, new BoardPosition(game.Journey.HouseOf(i) - 1, 0));
         }
         public void Pause()
         {
@@ -111,6 +182,8 @@ namespace Memora.Controllers
         public void ReturnToMenu()
         {
             if (session == null || session.Loader.IsLoading) return;
+            // A solved challenge whose piece is still walking keeps its advance instead of losing it.
+            session.Game.TryCommitPendingAdvance();
             if (!session.TrySaveProgress(out string error)) { ShowError(error); return; }
             if (!session.TryReturnToMenu(out error)) ShowError(error);
         }

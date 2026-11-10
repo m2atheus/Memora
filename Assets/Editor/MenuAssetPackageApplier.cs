@@ -167,7 +167,7 @@ namespace Memora.Editor
             Undo.RecordObjects(new UnityEngine.Object[] { image, label }, "Texto de jogadores no menu");
             image.enabled = false;
             label.enabled = true;
-            label.text = "2 a 6 jogadores • Mesmo computador";
+            label.text = "1 a 6 jogadores • Mesmo computador";
             label.font = font;
             label.fontSharedMaterial = font.material;
             label.color = new Color32(240, 246, 255, 255);

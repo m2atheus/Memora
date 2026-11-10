@@ -1122,6 +1122,7 @@ MonoBehaviour:
   confirmationAcceptLabel: {fileID: 641372682}
   confirmButton: {fileID: 212027874}
   cancelButton: {fileID: 1786790692}
+  theme: {fileID: 11400000, guid: 9d4e7a2c1f3b48e6b5a0c9d8e7f6a5b4, type: 2}
 --- !u!114 &269559051
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5925,7 +5926,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "2 a 6 jogadores \u2022 Mesmo computador"
+  m_text: "1 a 6 jogadores \u2022 Mesmo computador"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 664255f0a3f83484e9c8937938d44d0f, type: 2}
   m_sharedMaterial: {fileID: 9198972262650779543, guid: 664255f0a3f83484e9c8937938d44d0f, type: 2}

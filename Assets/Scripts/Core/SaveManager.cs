@@ -52,9 +52,13 @@ namespace Memora.Core
                 if (string.IsNullOrWhiteSpace(json) || !json.TrimStart().StartsWith("{", StringComparison.Ordinal))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, "O progresso salvo não pôde ser lido.");
                 SaveData data = JsonUtility.FromJson<SaveData>(json);
-                if (data != null && data.version != SaveData.CurrentVersion)
+                if (data != null && !SaveData.IsSupportedVersion(data.version))
                     return new SaveLoadResult(SaveStatus.Incompatible, null, "O progresso salvo é de outra versão do jogo.");
                 if (!TryValidate(data, out string error))
+                    return new SaveLoadResult(SaveStatus.Corrupt, null, error);
+                // Version-1 progress (shared house) is kept and converted to individual houses, never discarded.
+                data.MigrateLegacy();
+                if (!TryValidate(data, out error))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, error);
                 return new SaveLoadResult(SaveStatus.Valid, data, "Sua equipe pode continuar de onde parou.");
             }
@@ -111,20 +115,20 @@ namespace Memora.Core
         public static bool TryValidate(SaveData data, out string error)
         {
             error = "O progresso salvo contém dados inválidos. Você pode começar um novo jogo.";
-            if (data == null || data.version != SaveData.CurrentVersion
+            if (data == null || !SaveData.IsSupportedVersion(data.version)
                 || string.IsNullOrWhiteSpace(data.currentLevelId) || data.currentLevelId.Length > 128
                 || data.completedLevels < 0 || data.cooperativeScore < 0
                 || data.players == null || data.players.Count < PlayerManager.MinimumPlayers
                 || data.players.Count > PlayerManager.MaximumPlayers)
                 return false;
-            bool board = data.checkpoint == "board-round" || data.checkpoint == "board-finished";
+            bool board = data.IsBoard;
             if (!board && (data.checkpoint != "level-start" || data.levelProgress != 0)) return false;
-            if (board && (data.levelProgress < 0 || data.levelProgress > 14
+            if (board && (data.activePlayerIndex < 0 || data.activePlayerIndex >= data.players.Count)) return false;
+            if (board && data.version == SaveData.LegacyVersion && (data.levelProgress < 0 || data.levelProgress > 14
                 || data.boardCompletedChallenges < 0 || data.boardCompletedChallenges > 15
                 || data.levelProgress != Math.Min(data.boardCompletedChallenges, 14)
-                || (data.checkpoint == "board-finished") != (data.boardCompletedChallenges == 15)
-                || data.activePlayerIndex < 0 || data.activePlayerIndex >= data.players.Count)) return false;
-            var ids = new HashSet<string>(StringComparer.Ordinal);
+                || (data.checkpoint == "board-finished") != (data.boardCompletedChallenges == 15))) return false;
+            if (board && data.version == SaveData.CurrentVersion && !ValidIndividualBoard(data)) return false;            var ids = new HashSet<string>(StringComparer.Ordinal);
             var characters = new HashSet<string>(StringComparer.Ordinal);
             foreach (SavedPlayerData player in data.players)
             {
@@ -140,6 +144,24 @@ namespace Memora.Core
             if ((characters.Count != 0 || board) && characters.Count != data.players.Count) return false;
             error = string.Empty;
             return true;
+        }
+
+        /// <summary>Each player has a house in 1-15; a running board has an active player who has not arrived.</summary>
+        private static bool ValidIndividualBoard(SaveData data)
+        {
+            int steps = 0, arrived = 0;
+            foreach (SavedPlayerData player in data.players)
+            {
+                if (player == null || player.house < 1 || player.house > SaveData.ArrivalHouse) return false;
+                steps += player.house - 1;
+                if (player.house == SaveData.ArrivalHouse) arrived++;
+            }
+            bool finished = arrived == data.players.Count;
+            int activeHouse = data.players[data.activePlayerIndex].house;
+            return (data.checkpoint == "board-finished") == finished
+                && (finished || activeHouse < SaveData.ArrivalHouse)
+                && data.boardCompletedChallenges == steps
+                && data.levelProgress == activeHouse - 1;
         }
 
         private static bool ValidColor(float value) => !float.IsNaN(value) && !float.IsInfinity(value) && value >= 0f && value <= 1f;

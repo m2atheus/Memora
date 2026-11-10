@@ -22,11 +22,28 @@ namespace Memora.Tests
         public void CompactFormationUsesExpectedNumberOfRows(int count, int rows)
         {
             var layout = new BoardPieceLayout();
-            Vector2[] slots = Enumerable.Range(0, count).Select(i => layout.Slot(i, count)).ToArray();
-            Assert.That(slots.Select(slot => slot.y).Distinct().Count(), Is.EqualTo(count == 6 ? 3 : rows), "The middle of the six-piece front row bends around the printed number.");
+            float width = layout.BaseWidth(count);
+            Vector2[] slots = Enumerable.Range(0, count).Select(i => layout.Slot(i, count, width)).ToArray();
+            float rowSplit = (layout.rearRowDepth + layout.frontRowDepth) * .5f;
+            Assert.That(BoardPieceLayout.RowCount(count), Is.EqualTo(rows));
+            Assert.That(slots.Select(slot => slot.y > rowSplit).Distinct().Count(), Is.EqualTo(rows));
             Assert.That(slots.Distinct().Count(), Is.EqualTo(count));
-            Assert.That(slots.All(slot => Mathf.Abs(slot.x) <= .34f && Mathf.Abs(slot.y) <= .3f), Is.True);
-            Assert.That(layout.soloBaseWidth * layout.Scale(count), Is.InRange(.27f, .45f));
+            Assert.That(slots.All(slot => Mathf.Abs(slot.x) + width * .5f <= layout.usableFill * .5f + 1e-4f), Is.True, "Bases stay inside the usable width.");
+            Assert.That(slots.All(slot => Mathf.Abs(slot.y) <= .45f), Is.True);
+            Assert.That(width, Is.InRange(.35f, .5f), "Even six pieces keep most of the solo size.");
+            if (count > 1) Assert.That(width, Is.LessThanOrEqualTo(layout.BaseWidth(count - 1)));
+            // Back row first in slot order, so it is placed (and rendered) behind the front row.
+            for (int i = 1; i < count; i++)
+                Assert.That(slots[i].y > rowSplit && slots[i - 1].y <= rowSplit, Is.False, "A rear slot never follows a front slot.");
+        }
+
+        [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(4)] [TestCase(5)] [TestCase(6)]
+        public void OversizedHouseScaleIsCappedToFitUsableWidth(int count)
+        {
+            var layout = new BoardPieceLayout();
+            float width = layout.BaseWidth(count, 1.25f);
+            float extent = Enumerable.Range(0, count).Max(i => Mathf.Abs(layout.Slot(i, count, width).x)) + width * .5f;
+            Assert.That(extent, Is.LessThanOrEqualTo(layout.usableFill * .5f + 1e-4f));
         }
 
         [UnityTest]

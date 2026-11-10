@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c2b9e41d5a84f3fa1e6b0d2c4f81a37, type: 3}
+  m_Name: GameplayTheme
+  m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.GameplayTheme
+  titleFont: {fileID: 11400000, guid: 06eda5345d6c79e469e338efd7cbf67f, type: 2}
+  bodyFont: {fileID: 11400000, guid: e577b141ea28c404baf97f52841d3c84, type: 2}
+  roundedPanel: {fileID: 21300000, guid: b8fa6a36b42f6ea469aecf5b304e64bc, type: 3}
+  buttonGreen: {fileID: 21300000, guid: f1c3f5f4e3af0ed47aeb05e1da095d28, type: 3}
+  buttonBlue: {fileID: 21300000, guid: 1b914166896ff9b43ad55d867ea5b617, type: 3}
+  buttonSilver: {fileID: 21300000, guid: 2c76fb381b08ac74486ff6759342d787, type: 3}
+  cloudLarge: {fileID: 21300000, guid: fd424f0a85f3dc04dba1b04f0c74a2ad, type: 3}
+  cloudSmall: {fileID: 21300000, guid: ac1c5ec44ccb918499b814af2d59c277, type: 3}
+  cloudBlue: {fileID: 21300000, guid: feb61f5e3ca497844bba9e0ec7b5eba5, type: 3}
+  starYellow: {fileID: 21300000, guid: 4b0343ab0825bdd46ada55280ffb8f96, type: 3}
+  starSmall: {fileID: 21300000, guid: 5d36c41d8dceb574cb8ae27b0c1d60e1, type: 3}
+  starWhite: {fileID: 21300000, guid: ed3bc6023875aba4888a4243f7ebdae2, type: 3}
+  rays: {fileID: 21300000, guid: db58a6d7a57f7304db84628600c73ffc, type: 3}
+  menuGreen: {fileID: -5546615125882483796, guid: 5401fabee4d85534ca9cfb248a0bd03d, type: 3}
+  menuBlue: {fileID: 2602481105238597436, guid: b39f0965a1880fd42b2c43aed403dce3, type: 3}
+  menuSilver: {fileID: -5037784736474074088, guid: cf8d19b04349ab540bdb2e66d42f493b, type: 3}
+  cardHeader: {r: 0.08627451, g: 0.60784316, b: 0.6666667, a: 1}
+  cardHeaderDeep: {r: 0.043137256, g: 0.38431373, b: 0.4392157, a: 1}
+  cardBody: {r: 1, g: 0.98039216, b: 0.9411765, a: 1}
+  cardChip: {r: 0.80784315, g: 0.94509804, b: 0.93333334, a: 1}
+  navyOutline: {r: 0.078431375, g: 0.1882353, b: 0.47058824, a: 1}
+  secondaryInk: {r: 0.24313726, g: 0.3764706, b: 0.5019608, a: 1}
+  skyFrame: {r: 0.14117648, g: 0.3882353, b: 0.76862746, a: 1}
+  skyFrameStroke: {r: 0.078431375, g: 0.22745098, b: 0.5294118, a: 1}
+  skyRim: {r: 0.9254902, g: 0.95686275, b: 1, a: 1}
+  skyFrameShine: 0.2
+  skyTitleOutline: {r: 0.0627451, g: 0.18039216, b: 0.4392157, a: 1}
+  skyBody: {r: 0.9843137, g: 0.9764706, b: 0.95686275, a: 1}
+  skyChip: {r: 0.87058824, g: 0.91764706, b: 0.9843137, a: 1}
+  skyAccent: {r: 0.16862746, g: 0.4392157, b: 0.80784315, a: 1}
+  quantityCard: {r: 0.8352941, g: 0.9098039, b: 0.98039216, a: 1}
+  quantityBorder: {r: 0.5568628, g: 0.72156864, b: 0.9019608, a: 1}
+  membersCard: {r: 0.9098039, g: 0.9372549, b: 0.9882353, a: 1}
+  membersBorder: {r: 0.65882355, g: 0.7529412, b: 0.9098039, a: 1}

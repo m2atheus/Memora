@@ -6,9 +6,14 @@ using UnityEngine.UI;
 
 namespace Memora.Views
 {
+    /// <summary>
+    /// "Preparar partida" view. Behaviour lives here; GameSetupView.Skin.cs restyles the existing layout once at
+    /// startup with the shared <see cref="Memora.Gameplay.GameplayTheme"/>.
+    /// </summary>
     [DisallowMultipleComponent]
-    public sealed class GameSetupView : MonoBehaviour
+    public sealed partial class GameSetupView : MonoBehaviour
     {
+        [SerializeField] private Memora.Gameplay.GameplayTheme theme;
         [SerializeField] private Button fewerButton;
         [SerializeField] private Button moreButton;
         [SerializeField] private Button startButton;
@@ -16,12 +21,14 @@ namespace Memora.Views
         [SerializeField] private TMP_Text countLabel;
         [SerializeField] private TMP_Text feedbackLabel;
         [SerializeField] private TMP_InputField[] nameInputs;
-        private int playerCount = PlayerManager.MinimumPlayers;
+        private int playerCount = PlayerManager.DefaultPlayers;
 
         public int PlayerCount => playerCount;
         public event Action StartRequested;
         public event Action BackRequested;
         public event Action<int> PlayerCountChanged;
+
+        private void Awake() => ApplySkin();
 
         private void OnEnable()
         {
@@ -46,7 +53,7 @@ namespace Memora.Views
 
         private void Refresh()
         {
-            countLabel.text = $"{playerCount} jogadores";
+            countLabel.text = playerCount == 1 ? "1 jogador" : $"{playerCount} jogadores";
             fewerButton.interactable = playerCount > PlayerManager.MinimumPlayers;
             moreButton.interactable = playerCount < PlayerManager.MaximumPlayers;
             for (int i = 0; i < nameInputs.Length; i++)

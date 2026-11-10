@@ -234,7 +234,7 @@ namespace Memora.Editor
             Set(controller, "ui", ui);
             Image hud = Panel("HUD", content, new Vector2(0, 428), new Vector2(1690, 104), "D9ECFA");
             Image active = Picture("ActivePortrait", hud.transform, catalog.GetSprite("blue"), new Vector2(-760, 0), new Vector2(66, 88));
-            Label("ActiveHeading", hud.transform, "Quem conduz a rodada", new Vector2(-510, 26), new Vector2(390, 28), 21, TextAlignmentOptions.MidlineLeft);
+            Label("ActiveHeading", hud.transform, "Vez de", new Vector2(-510, 26), new Vector2(390, 28), 21, TextAlignmentOptions.MidlineLeft);
             TMP_Text activeName = Label("ActivePlayer", hud.transform, "Jogador 1", new Vector2(-510, -12), new Vector2(390, 48), 32, TextAlignmentOptions.MidlineLeft);
             TMP_Text house = Label("CurrentHouse", hud.transform, "Casa 1 de 15", new Vector2(-55, 20), new Vector2(300, 42), 31);
             TMP_Text progress = Label("ProgressLabel", hud.transform, "0 de 15 desafios", new Vector2(305, 21), new Vector2(330, 36), 24);
@@ -258,7 +258,7 @@ namespace Memora.Editor
             Set(path, "rightBend", Anchor("Curve_05_06", boardImage.transform, new Vector2(1630, 355)));
             Set(path, "leftBend", Anchor("Curve_10_11", boardImage.transform, new Vector2(50, 565)));
             Set(controller, "boardView", path);
-            TMP_Text hint = Label("BoardHint", content, "Uma equipe, uma aventura. Cada desafio faz todos avançarem!", new Vector2(0, -450), new Vector2(1650, 46), 25);
+            TMP_Text hint = Label("BoardHint", content, "Cada um joga na sua vez. A equipe pode ajudar!", new Vector2(0, -450), new Vector2(1650, 46), 25);
             Set(ui, "boardHint", hint);
             CreateChallenge(canvas, controller, ui);
             CreatePause(canvas, ui);

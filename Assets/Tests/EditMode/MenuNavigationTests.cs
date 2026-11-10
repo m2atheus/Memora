@@ -45,7 +45,9 @@ namespace Memora.Tests
             for (int i = 0; i < 8; i++) Button("MorePlayersButton").onClick.Invoke();
             Assert.That(setup.PlayerCount, Is.EqualTo(6));
             for (int i = 0; i < 8; i++) Button("FewerPlayersButton").onClick.Invoke();
-            Assert.That(setup.PlayerCount, Is.EqualTo(2));
+            Assert.That(setup.PlayerCount, Is.EqualTo(1), "Solo matches are allowed.");
+            Assert.That(Button("FewerPlayersButton").interactable, Is.False);
+            Button("MorePlayersButton").onClick.Invoke();
             Button("MorePlayersButton").onClick.Invoke();
             TMP_InputField[] inputs = Root().GetComponentsInChildren<TMP_InputField>(true).OrderBy(input => input.name).ToArray();
             inputs[0].text = "Ana"; inputs[1].text = "Bia"; inputs[2].text = "Caio";

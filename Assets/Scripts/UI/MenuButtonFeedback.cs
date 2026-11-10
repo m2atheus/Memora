@@ -14,8 +14,9 @@ namespace Memora.UI
         private void OnDisable() { hovered = selected = pressed = false; transform.localScale = Vector3.one; }
         private void Update()
         {
-            float target = button != null && button.interactable ? (pressed ? 0.98f : hovered || selected ? 1.025f : 1f) : 1f;
-            transform.localScale = Vector3.Lerp(transform.localScale, Vector3.one * target, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
+            // Gentle lift on hover/focus and a soft press; disabled buttons stay still.
+            float target = button != null && button.interactable ? (pressed ? 0.96f : hovered || selected ? 1.04f : 1f) : 1f;
+            transform.localScale = Vector3.Lerp(transform.localScale, Vector3.one * target, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
         }
         public void OnPointerEnter(PointerEventData data) => hovered = true;
         public void OnPointerExit(PointerEventData data) { hovered = false; pressed = false; }
