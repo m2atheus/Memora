@@ -23,6 +23,10 @@ namespace Memora.Gameplay
         private int[] houses = Array.Empty<int>();
         private BoardHouseVisual[] surfaces;
         private Coroutine rearrangement;
+        private GameplayTheme theme;
+        private RectTransform underlay, effects;
+        private UnityEngine.UI.Image activeGlow;
+        private BoardPieceUI activePiece;
         public IReadOnlyList<BoardPieceUI> Pieces => pieces.AsReadOnly();
         public bool IsMoving { get; private set; }
         public bool IsRearranging { get; private set; }
@@ -31,6 +35,16 @@ namespace Memora.Gameplay
 
         public void Initialize(IReadOnlyList<PlayerData> players, int house)
         {
+            var same = new int[players.Count];
+            for (int i = 0; i < same.Length; i++) same[i] = house;
+            Initialize(players, same);
+        }
+
+        /// <summary>Creates one piece per player, each on its own logical house (index-aligned with the roster).</summary>
+        public void Initialize(IReadOnlyList<PlayerData> players, IReadOnlyList<int> playerHouses)
+        {
+            if (playerHouses == null || playerHouses.Count != players.Count) throw new ArgumentException("One house per player is required.", nameof(playerHouses));
+            foreach (int house in playerHouses) HousePosition(house);
             StopRearrangement();
             foreach (BoardPieceUI piece in pieces)
                 if (piece != null) { if (Application.isPlaying) Destroy(piece.gameObject); else DestroyImmediate(piece.gameObject); }
@@ -38,6 +52,8 @@ namespace Memora.Gameplay
             surfaces = new BoardHouseVisual[housePoints.Length];
             for (int i = 0; i < surfaces.Length; i++) surfaces[i] = housePoints[i].GetComponent<BoardHouseVisual>();
             houses = new int[players.Count];
+            activePiece = null;
+            if (Application.isPlaying) EnsureLayers();
             for (int i = 0; i < players.Count; i++)
             {
                 var piece = Instantiate(piecePrefab, board);
@@ -45,7 +61,22 @@ namespace Memora.Gameplay
                 piece.Bind(players[i], catalog.GetSprite(players[i].CharacterId), board, pieceLayout.baseWidthRatios[character]);
                 pieces.Add(piece); sortedPieces.Add(piece);
             }
-            PlaceAll(house);
+            for (int i = 0; i < houses.Length; i++) houses[i] = playerHouses[i];
+            VisualHouse = houses.Length > 0 ? houses[0] : 1;
+            Apply(Calculate(houses));
+        }
+
+        /// <summary>Discreet indicator on the active player's piece; null clears every indicator.</summary>
+        public void SetActivePiece(string playerId)
+        {
+            activePiece = null;
+            foreach (BoardPieceUI piece in pieces)
+            {
+                if (piece == null) continue;
+                bool active = playerId != null && piece.Player.Id == playerId;
+                piece.SetHighlighted(active);
+                if (active) activePiece = piece;
+            }
         }
         public Vector2 HousePosition(int house)
         {
@@ -93,14 +124,15 @@ namespace Memora.Gameplay
                 for (int j = 0; j < occupancy.Length; j++)
                     if (occupancy[j] == occupancy[i]) { count++; if (j < i) slotIndex++; }
                 BoardHouseVisual surface = surfaces[occupancy[i] - 1];
-                Vector2 slot = pieceLayout.Slot(slotIndex, count);
+                // Base width (fraction of usable width) already capped so the whole group fits the house.
+                float baseWidth = pieceLayout.BaseWidth(count, surface != null ? surface.pieceScale : 1f);
+                Vector2 slot = pieceLayout.Slot(slotIndex, count, baseWidth);
                 Vector2 offset = surface != null ? surface.Project(slot, board.rect.size) : Vector2.Scale(slot, new Vector2(.145f, .16f));
                 float usableWidth = surface != null ? surface.usableSize.x : .145f;
-                float scale = surface != null ? surface.pieceScale : 1f;
                 result[i] = new Pose
                 {
                     position = HousePosition(occupancy[i]) + offset,
-                    width = usableWidth * pieceLayout.soloBaseWidth * pieceLayout.Scale(count) * scale
+                    width = usableWidth * baseWidth
                 };
             }
             return result;
@@ -175,32 +207,120 @@ namespace Memora.Gameplay
                         if (canAnimate == null || canAnimate())
                         {
                             elapsed += Time.unscaledDeltaTime;
-                            float t = Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / secondsPerHouse));
+                            float hop = Mathf.Clamp01(elapsed / secondsPerHouse);
                             float reflow = Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / pieceLayout.rearrangeSeconds));
-                            Blend(start, target, t, moving, curves, reflow);
+                            Blend(start, target, reflow, moving, curves, hop);
                         }
                         yield return null;
                     }
                     while (canAnimate != null && !canAnimate()) yield return null;
                     houses = next;
                     Apply(target);
+                    for (int i = 0; i < pieces.Count; i++)
+                        if (moving[i]) Land(pieces[i], houses[i] == housePoints.Length);
                     if (onlyPiece < 0) VisualHouse = houses[0];
                     arrived?.Invoke(onlyPiece < 0 ? VisualHouse : houses[onlyPiece]);
                 }
             }
-            finally { IsMoving = false; }
+            finally
+            {
+                IsMoving = false;
+                foreach (BoardPieceUI piece in pieces) if (piece != null) piece.SetMotion(Vector2.one, false);
+            }
         }
-        private void Blend(Pose[] start, Pose[] target, float t, bool[] moving, Vector2[] curves, float stationaryT = -1f)
+
+        // Hop shape: a short anticipation squash, an arc with a light stretch, then a landing squash.
+        private const float HopHeight = .045f, Anticipation = .14f;
+
+        /// <summary>
+        /// <paramref name="t"/> is the eased progress of pieces that only reorganize; hopping pieces use the raw
+        /// <paramref name="hop"/> progress so they can anticipate, fly and land.
+        /// </summary>
+        private void Blend(Pose[] start, Pose[] target, float t, bool[] moving = null, Vector2[] curves = null, float hop = 0f)
         {
             for (int i = 0; i < pieces.Count; i++)
             {
-                Vector2 extra = moving != null && moving[i]
-                    ? curves[i] * (2 * (1 - t) * t) + Vector2.up * (Mathf.Sin(t * Mathf.PI) * .014f) : Vector2.zero;
-                float blend = moving != null && !moving[i] && stationaryT >= 0 ? stationaryT : t;
-                pieces[i].Place(Vector2.Lerp(start[i].position, target[i].position, blend) + extra, Mathf.Lerp(start[i].width, target[i].width, blend));
+                if (moving == null || !moving[i])
+                {
+                    pieces[i].Place(Vector2.Lerp(start[i].position, target[i].position, t), Mathf.Lerp(start[i].width, target[i].width, t));
+                    continue;
+                }
+                float flight = UIMotion.EaseInOutSine((hop - Anticipation) / (1f - 2f * Anticipation));
+                Vector2 ground = Vector2.Lerp(start[i].position, target[i].position, flight) + curves[i] * (2f * (1f - flight) * flight);
+                Vector2 air = Vector2.up * HopHeight * UIMotion.Bump(flight);
+                pieces[i].Place(ground + air, Mathf.Lerp(start[i].width, target[i].width, flight), ground.y);
+                float squash = hop < Anticipation ? 1f - .13f * UIMotion.Bump(hop / Anticipation)
+                    : hop > 1f - Anticipation ? 1f - .15f * UIMotion.Bump((hop - (1f - Anticipation)) / Anticipation)
+                    : 1f + .07f * UIMotion.Bump(flight);
+                pieces[i].SetMotion(new Vector2(1f + (1f - squash) * .7f, squash), true);
             }
             SortPieces();
         }
+
+        /// <summary>Touchdown feedback: a soft ring on the board and, at the arrival, a few celebratory stars.</summary>
+        private void Land(BoardPieceUI piece, bool arrival)
+        {
+            piece.SetMotion(Vector2.one, false);
+            if (!Application.isPlaying) return;
+            EnsureLayers();
+            Vector2 foot = piece.Rect.anchoredPosition + Vector2.up * piece.Rect.rect.height * .07f;
+            UIEffects.LandingRing(underlay, foot, piece.Rect.rect.width * 1.5f, new Color(1f, 1f, 1f, .85f));
+            if (arrival)
+                UIEffects.Sparkles(effects, piece.Rect.anchoredPosition + Vector2.up * piece.Rect.rect.height * .75f,
+                    theme != null ? theme.starYellow : null, 9, 34f, 190f);
+        }
+
+        /// <summary>Presentation only: sprites used by landing and arrival effects.</summary>
+        public void SetTheme(GameplayTheme value) => theme = value;
+
+        /// <summary>
+        /// Underlay: a board child placed right before the pieces (soft glow under the active piece, landing rings).
+        /// Effects: a sibling above the board, aligned with it, for sparkles drawn over the pieces.
+        /// </summary>
+        private void EnsureLayers()
+        {
+            if (underlay == null)
+            {
+                underlay = new GameObject("PieceUnderlay", typeof(RectTransform)).GetComponent<RectTransform>();
+                underlay.SetParent(board, false);
+                underlay.anchorMin = underlay.anchorMax = underlay.pivot = new Vector2(.5f, .5f);
+                underlay.sizeDelta = Vector2.zero;
+                int firstPiece = board.childCount - 1;
+                foreach (BoardPieceUI piece in pieces) if (piece != null) firstPiece = Mathf.Min(firstPiece, piece.transform.GetSiblingIndex());
+                underlay.SetSiblingIndex(firstPiece);
+                var glow = new GameObject("ActiveGlow", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                activeGlow = glow.GetComponent<UnityEngine.UI.Image>();
+                activeGlow.rectTransform.SetParent(underlay, false);
+                activeGlow.sprite = ProceduralSprites.Glow;
+                activeGlow.raycastTarget = false;
+                glow.SetActive(false);
+            }
+            if (effects == null && board.parent != null)
+            {
+                effects = new GameObject("BoardEffects", typeof(RectTransform)).GetComponent<RectTransform>();
+                effects.SetParent(board.parent, false);
+                effects.anchorMin = board.anchorMin; effects.anchorMax = board.anchorMax; effects.pivot = board.pivot;
+                effects.anchoredPosition = board.anchoredPosition; effects.sizeDelta = board.sizeDelta;
+                effects.SetSiblingIndex(board.GetSiblingIndex() + 1);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (activeGlow == null) return;
+            bool show = activePiece != null && activePiece.gameObject.activeInHierarchy;
+            if (activeGlow.gameObject.activeSelf != show) activeGlow.gameObject.SetActive(show);
+            if (!show) return;
+            RectTransform rect = activePiece.Rect;
+            float width = rect.rect.width;
+            float pulse = .5f + .5f * Mathf.Sin(Time.unscaledTime * 3.1f);
+            // Stays on the ground (DepthY) while the piece is in the air.
+            float groundY = (activePiece.DepthY - .5f) * board.rect.height;
+            activeGlow.rectTransform.anchoredPosition = new Vector2(rect.anchoredPosition.x, groundY + rect.rect.height * .07f);
+            activeGlow.rectTransform.sizeDelta = new Vector2(width * (1.45f + .1f * pulse), width * (.55f + .04f * pulse));
+            activeGlow.color = new Color(1f, .9f, .45f, .45f + .2f * pulse);
+        }
+
         private void SortPieces()
         {
             sortedPieces.Sort(CompareDepth);
@@ -210,9 +330,17 @@ namespace Memora.Gameplay
         }
         private static int CompareDepth(BoardPieceUI a, BoardPieceUI b)
         {
-            int depth = b.NormalizedPosition.y.CompareTo(a.NormalizedPosition.y);
+            int depth = b.DepthY.CompareTo(a.DepthY);
             return depth != 0 ? depth : string.CompareOrdinal(a.Player.Id, b.Player.Id);
         }
+        /// <summary>Re-applies the current occupancy after a layout tweak (Inspector). Never interrupts a movement.</summary>
+        public void RefreshLayout()
+        {
+            if (!Application.isPlaying || IsMoving || pieces.Count == 0 || surfaces == null) return;
+            StopRearrangement();
+            Apply(Calculate(houses));
+        }
+        private void OnValidate() => RefreshLayout();
         private void OnDisable() { StopAllCoroutines(); rearrangement = null; IsRearranging = false; IsMoving = false; }
     }
 }

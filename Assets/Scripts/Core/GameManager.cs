@@ -25,6 +25,9 @@ namespace Memora.Core
         public BoardManager Board { get; } = new BoardManager();
         public ScoreManager Scores { get; } = new ScoreManager();
         public BoardJourney Journey { get; } = new BoardJourney();
+        private TurnController turns;
+        /// <summary>Individual turns over the roster order (PlayerManager) and each player's house (Journey).</summary>
+        public TurnController Turns => turns ??= new TurnController(Players, Journey);
         public bool IsPlaying => StateMachine.CurrentState == GameState.Playing;
         public int SessionVersion { get; private set; }
         public IReadOnlyList<LevelDefinition> ConfiguredLevels => levelSequence.AsReadOnly();
@@ -84,7 +87,8 @@ namespace Memora.Core
                 Levels.Configure(levelSequence, levelIndex);
                 Scores.Reset();
                 Scores.AddPoints(score);
-                Journey.Reset();
+                Journey.Configure(roster.Count);
+                Turns.Reset();
                 if (boardData != null)
                     Board.Configure(boardData.Tiles);
                 else
@@ -113,14 +117,42 @@ namespace Memora.Core
             && StateMachine.TryTransitionTo(GameState.Playing);
         public bool TryReturnToMenu() => !isChangingFlow && StateMachine.TryTransitionTo(GameState.MainMenu);
 
+        /// <summary>
+        /// Commits the active player's single-house advance after their movement animation, passes the turn to the
+        /// next player who has not arrived, and finishes the match only when everyone reached the arrival.
+        /// </summary>
         public bool TryCompleteBoardChallenge()
         {
-            if (!IsPlaying || Journey.IsFinished) return false;
-            int points = Journey.PairCount * 10;
-            if (!Journey.TryCompleteChallenge()) return false;
+            if (!IsPlaying || !CommitTurnAdvance()) return false;
+            return !Journey.IsFinished || StateMachine.TryTransitionTo(GameState.Finished);
+        }
+
+        /// <summary>
+        /// Used when leaving during an unfinished movement (e.g. paused, then "save and exit"): the challenge was
+        /// already solved, so its advance is committed before saving instead of being lost or duplicated.
+        /// </summary>
+        public bool TryCommitPendingAdvance()
+            => (IsPlaying || StateMachine.CurrentState == GameState.Paused) && Turns.Phase == TurnPhase.Advancing && CommitTurnAdvance();
+
+        private bool CommitTurnAdvance()
+        {
+            int points = Turns.ActivePairCount * 10;
+            if (!Turns.TryCommitAdvance()) return false;
             Scores.AddPoints(points);
-            if (Journey.IsFinished) return StateMachine.TryTransitionTo(GameState.Finished);
-            Players.TryAdvanceTurn();
+            return true;
+        }
+
+        /// <summary>Restores individual houses and the active player of a board checkpoint.</summary>
+        public bool TryRestoreBoard(IReadOnlyList<int> houses, int activePlayer, out string error)
+        {
+            error = "O progresso salvo do tabuleiro não corresponde à equipe.";
+            if (houses == null || houses.Count != Players.Players.Count || activePlayer < 0 || activePlayer >= Players.Players.Count) return false;
+            foreach (int house in houses)
+                if (house < 1 || house > BoardJourney.HouseCount) return false;
+            Journey.Restore(houses);
+            Players.TrySetTurn(activePlayer);
+            Turns.Reset();
+            error = string.Empty;
             return true;
         }
 

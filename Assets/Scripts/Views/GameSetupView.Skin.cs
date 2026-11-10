@@ -1,0 +1,225 @@
+using Memora.Gameplay;
+using Memora.UI;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Memora.Views
+{
+    /// <summary>
+    /// One-time restyle of the existing "Preparar partida" layout. The layout groups, inputs, counter and the
+    /// character picker keep working as before; only presentation changes: a title card like the main menu, a mint
+    /// quantity section, a soft-blue team section, defined fields, round counter buttons and proportional pills.
+    /// </summary>
+    public sealed partial class GameSetupView
+    {
+        // From the panel's top edge to the body: covers the heading and the description (padding 32 + 102).
+        private const float TitleBand = 150f;
+
+        private void ApplySkin()
+        {
+            Canvas canvas = countLabel.canvas != null ? countLabel.canvas.rootCanvas : null;
+            RectTransform panel = Find("SetupPanel");
+            if (canvas == null || panel == null) return;
+            Sprite rounded = theme != null && theme.roundedPanel != null ? theme.roundedPanel
+                : panel.TryGetComponent(out Image panelImage) ? panelImage.sprite : null;
+            TMP_FontAsset title = theme != null && theme.titleFont != null ? theme.titleFont : countLabel.font;
+            TMP_FontAsset body = theme != null && theme.bodyFont != null ? theme.bodyFont : countLabel.font;
+            Color ink = Pick(t => t.ink, new Color32(36, 70, 108, 255));
+            Color secondary = Pick(t => t.secondaryInk, new Color32(62, 96, 128, 255));
+            Color header = Pick(t => t.cardHeader, new Color32(22, 155, 170, 255));
+            Color headerDeep = Pick(t => t.cardHeaderDeep, new Color32(11, 98, 112, 255));
+            Color fieldBorder = Pick(t => t.fieldBorder, new Color32(139, 176, 226, 255));
+
+            // Same slow, whole clouds as the main menu, behind the content.
+            Transform content = panel.parent;
+            var ambience = UISkin.NewRect("Ambience", canvas.transform, Vector2.zero, Vector2.zero);
+            ambience.anchorMin = Vector2.zero; ambience.anchorMax = Vector2.one;
+            ambience.SetSiblingIndex(content.GetSiblingIndex());
+            ambience.gameObject.AddComponent<AmbientDecor>().Build(theme, null);
+
+            // ---- Card: sky outline (blue stroke, white rim, sky frame with shine, clouds and sparkles) that follows
+            // the panel's dynamic height; warm body below the title band. ----
+            UISkin.SkyFrame(panel, rounded, TitleBand, Pick(t => t.skyBody, new Color32(251, 249, 244, 255)),
+                Pick(t => t.skyFrame, new Color32(36, 99, 196, 255)), Pick(t => t.skyFrameStroke, new Color32(20, 58, 135, 255)),
+                theme != null ? theme.skyFrameShine : .2f, theme != null ? theme.starYellow : null, theme != null ? theme.starSmall : null, false,
+                235f, Pick(t => t.skyRim, new Color32(236, 244, 255, 255)));
+            // Accent for the counter and piece buttons: same blue family as the frame (no teal on this screen).
+            header = Pick(t => t.skyAccent, new Color32(43, 112, 206, 255));
+            headerDeep = Pick(t => t.skyTitleOutline, new Color32(16, 46, 112, 255));
+            if (panel.TryGetComponent(out VerticalLayoutGroup panelLayout))
+            {
+                // Content keeps clear of the thicker outline (stroke + rim + frame).
+                panelLayout.spacing = 26f;
+                panelLayout.padding = new RectOffset(46, 46, 32, 40);
+            }
+
+            TMP_Text heading = FindText("Heading");
+            if (heading != null)
+            {
+                UISkin.Style(heading, title, 50f, Color.white, TextAlignmentOptions.MidlineLeft);
+                UISkin.SetOutline(heading, headerDeep, .2f);
+            }
+            TMP_Text description = FindText("Description");
+            if (description != null) UISkin.Style(description, body, 24f, Color.white, TextAlignmentOptions.MidlineLeft);
+
+            // ---- Section 1: how many players (mint card, round teal counter buttons, count on a white pill). ----
+            Section("QuantityColumn", rounded, Pick(t => t.quantityCard, new Color32(206, 241, 238, 255)), Pick(t => t.quantityBorder, new Color32(132, 207, 201, 255)));
+            TMP_Text teamHeading = FindText("TeamHeading");
+            if (teamHeading != null) UISkin.Style(teamHeading, title, 30f, ink, TextAlignmentOptions.MidlineLeft);
+            TMP_Text teamHint = FindText("TeamHint");
+            if (teamHint != null) UISkin.Style(teamHint, body, 22f, secondary, TextAlignmentOptions.MidlineLeft);
+            foreach (Button counter in new[] { fewerButton, moreButton })
+            {
+                Image image = counter.GetComponent<Image>();
+                image.sprite = rounded; image.type = Image.Type.Sliced; image.color = header;
+                image.pixelsPerUnitMultiplier = .75f; // full circle at 80 px
+                ColorBlock colors = counter.colors;
+                colors.normalColor = Color.white; colors.highlightedColor = new Color(.93f, .98f, 1f); colors.selectedColor = Color.white;
+                colors.pressedColor = new Color(.8f, .88f, .9f); colors.disabledColor = new Color(1f, 1f, 1f, .38f); colors.fadeDuration = .1f;
+                counter.colors = colors;
+                TMP_Text symbol = counter.GetComponentInChildren<TMP_Text>(true);
+                if (symbol != null)
+                {
+                    UISkin.Style(symbol, title, 46f, Color.white, TextAlignmentOptions.Center);
+                    UISkin.SetOutline(symbol, headerDeep, .18f);
+                }
+            }
+            var counterRow = (RectTransform)countLabel.transform.parent;
+            Image pill = UISkin.Panel("CountPill", counterRow, rounded, Vector2.zero, new Vector2(280f, 72f), Color.white);
+            pill.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            pill.rectTransform.SetAsFirstSibling();
+            AddOutline(pill, Pick(t => t.quantityBorder, new Color32(132, 207, 201, 255)));
+            UISkin.Style(countLabel, title, 40f, ink, TextAlignmentOptions.Center);
+
+            // ---- Section 2: team (soft-blue card, numbered badges, defined white fields, piece buttons). ----
+            Section("MembersColumn", rounded, Pick(t => t.membersCard, new Color32(224, 236, 255, 255)), Pick(t => t.membersBorder, new Color32(160, 192, 238, 255)));
+            TMP_Text namesHeading = FindText("NamesHeading");
+            if (namesHeading != null) UISkin.Style(namesHeading, title, 30f, ink, TextAlignmentOptions.MidlineLeft);
+            foreach (TMP_InputField input in nameInputs)
+            {
+                Transform row = input.transform.parent;
+                Transform number = row.Find("Number");
+                if (number != null && number.TryGetComponent(out Image badge))
+                {
+                    badge.sprite = rounded; badge.type = Image.Type.Sliced;
+                    badge.color = Pick(t => t.numberBadge, new Color32(59, 130, 220, 255));
+                    TMP_Text digit = number.GetComponentInChildren<TMP_Text>(true);
+                    if (digit != null)
+                    {
+                        UISkin.Style(digit, title, 24f, Color.white, TextAlignmentOptions.Center);
+                        UISkin.SetOutline(digit, new Color32(25, 70, 150, 255), .18f);
+                    }
+                }
+                if (input.TryGetComponent(out Image field)) { field.sprite = rounded; field.type = Image.Type.Sliced; field.color = Color.white; AddOutline(field, fieldBorder); }
+                ColorBlock fieldColors = input.colors;
+                fieldColors.normalColor = Color.white; fieldColors.highlightedColor = new Color(.97f, .99f, 1f);
+                fieldColors.selectedColor = new Color(.92f, .98f, 1f); fieldColors.pressedColor = new Color(.9f, .96f, 1f);
+                input.colors = fieldColors;
+                if (input.textComponent != null) { input.textComponent.font = body; input.textComponent.fontSharedMaterial = body.material; input.textComponent.color = ink; }
+                if (input.placeholder is TMP_Text placeholder) placeholder.color = Pick(t => t.placeholderInk, new Color32(128, 150, 178, 255));
+                Button choose = null;
+                foreach (Button candidate in row.GetComponentsInChildren<Button>(true)) if (candidate.name.StartsWith("ChoosePiece")) choose = candidate;
+                if (choose != null && choose.TryGetComponent(out Image chooseImage))
+                {
+                    chooseImage.sprite = rounded; chooseImage.type = Image.Type.Sliced; chooseImage.color = Color.white;
+                    AddOutline(chooseImage, fieldBorder);
+                    if (choose.GetComponent<MenuButtonFeedback>() == null) choose.gameObject.AddComponent<MenuButtonFeedback>();
+                    Transform hint = choose.transform.Find("ChangeHint");
+                    if (hint != null && hint.TryGetComponent(out TMP_Text plus))
+                    {
+                        UISkin.Style(plus, title, 22f, header, TextAlignmentOptions.Center);
+                        UISkin.SetOutline(plus, Color.white, .25f);
+                    }
+                }
+            }
+
+            // ---- Actions: proportional pills, secondary "Voltar" and primary "Iniciar". ----
+            UISkin.StylePill(backButton, theme != null ? theme.menuSilver : null, 300f, null, title, 34f, ink, null);
+            UISkin.StylePill(startButton, theme != null ? theme.menuGreen : null, 360f, null, title, 42f, Color.white, Pick(t => t.greenOutline, new Color32(25, 110, 30, 255)));
+            if (startButton.transform.parent.TryGetComponent(out LayoutElement actions)) actions.minHeight = actions.preferredHeight = 96f;
+            UISkin.Style(feedbackLabel, body, 22f, secondary, TextAlignmentOptions.Center);
+
+            StylePicker(rounded, title, body, ink, secondary, header, headerDeep);
+        }
+
+        /// <summary>The character picker uses the same title card; selection outlines are left untouched.</summary>
+        private void StylePicker(Sprite rounded, TMP_FontAsset title, TMP_FontAsset body, Color ink, Color secondary, Color header, Color headerDeep)
+        {
+            RectTransform picker = Find("CharacterPicker");
+            if (picker == null) return;
+            if (picker.TryGetComponent(out Image dim)) dim.color = Pick(t => t.pauseDim, new Color32(16, 43, 73, 150));
+            var card = (RectTransform)picker.Find("Panel");
+            if (card == null) return;
+            var size = new Vector2(1080f, 770f);
+            const float band = 100f;
+            UISkin.HeaderCard(card, rounded, size, band, Pick(t => t.skyFrame, new Color32(36, 99, 196, 255)), Pick(t => t.skyBody, new Color32(251, 249, 244, 255)));
+            float bandCenter = UISkin.HeaderCenter(size, band);
+            TMP_Text pickerTitle = FindText("PickerTitle");
+            if (pickerTitle != null)
+            {
+                UISkin.Place(pickerTitle.rectTransform, card, new Vector2(-60f, bandCenter + 2f), new Vector2(760f, 66f));
+                UISkin.Style(pickerTitle, title, 40f, Color.white, TextAlignmentOptions.Center);
+                UISkin.SetOutline(pickerTitle, headerDeep, .2f);
+            }
+            RectTransform close = Find("ClosePickerButton");
+            if (close != null && close.TryGetComponent(out Button closeButton))
+                UISkin.PillButton(closeButton, theme != null ? theme.menuSilver : null, card, new Vector2(420f, bandCenter), 190f, null, title, 24f, ink, null);
+            TMP_Text pickerHint = FindText("PickerHint");
+            if (pickerHint != null)
+            {
+                pickerHint.rectTransform.anchoredPosition = new Vector2(0f, 256f);
+                UISkin.Style(pickerHint, body, 23f, secondary, TextAlignmentOptions.Center);
+            }
+            foreach (Button choice in card.GetComponentsInChildren<Button>(true))
+            {
+                if (!choice.name.StartsWith("CharacterChoice_")) continue;
+                if (choice.TryGetComponent(out Image image))
+                {
+                    image.sprite = rounded; image.type = Image.Type.Sliced; image.color = Color.white;
+                    // A soft drop shadow; the existing Outline stays reserved for the selected piece.
+                    UISkin.AddShadow(image, new Vector2(0f, -6f), .18f);
+                }
+                if (choice.GetComponent<MenuButtonFeedback>() == null) choice.gameObject.AddComponent<MenuButtonFeedback>();
+                Transform colorName = choice.transform.Find("ColorName");
+                if (colorName != null && colorName.TryGetComponent(out TMP_Text nameLabel)) UISkin.Style(nameLabel, title, 26f, ink, TextAlignmentOptions.Center);
+                Transform availability = choice.transform.Find("Availability");
+                if (availability != null && availability.TryGetComponent(out TMP_Text status)) UISkin.Style(status, body, 19f, secondary, TextAlignmentOptions.Center);
+            }
+        }
+
+        private void Section(string name, Sprite rounded, Color fill, Color border)
+        {
+            RectTransform section = Find(name);
+            if (section == null || !section.TryGetComponent(out Image image)) return;
+            image.sprite = rounded; image.type = Image.Type.Sliced; image.color = fill;
+            AddOutline(image, border);
+        }
+
+        /// <summary>Two-pixel border drawn by the existing (or a new) UI Outline effect.</summary>
+        private static void AddOutline(Graphic graphic, Color color)
+        {
+            Outline outline = null;
+            foreach (Outline candidate in graphic.GetComponents<Outline>()) outline = candidate;
+            if (outline == null) outline = graphic.gameObject.AddComponent<Outline>();
+            outline.enabled = true;
+            outline.effectColor = color;
+            outline.effectDistance = new Vector2(2f, -2f);
+        }
+
+        private Color Pick(System.Func<GameplayTheme, Color> pick, Color fallback) => theme != null ? pick(theme) : fallback;
+
+        private RectTransform Find(string name)
+        {
+            foreach (RectTransform rect in GetComponentsInChildren<RectTransform>(true))
+                if (rect.name == name) return rect;
+            return null;
+        }
+
+        private TMP_Text FindText(string name)
+        {
+            RectTransform rect = Find(name);
+            return rect != null ? rect.GetComponent<TMP_Text>() : null;
+        }
+    }
+}

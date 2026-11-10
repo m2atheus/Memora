@@ -2637,14 +2637,23 @@ MonoBehaviour:
   catalog: {fileID: 11400000, guid: 5ed505fc40feed84faa7737a3cc35aa9, type: 2}
   secondsPerHouse: 0.75
   pieceLayout:
-    soloBaseWidth: 0.45
+    soloBaseWidth: 0.46
     groupScales:
     - 1
     - 0.95
-    - 0.88
+    - 0.9
+    - 0.86
+    - 0.84
     - 0.82
-    - 0.76
-    - 0.72
+    usableFill: 1
+    rowSpacing: 0.82
+    pairSpacing: 1.04
+    rearRowNarrowing: 0.94
+    rearRowDepth: 0.28
+    frontRowDepth: -0.16
+    singleRowDepth: 0
+    rowArc: 0.05
+    soloOffset: {x: -0.22, y: 0}
     rearrangeSeconds: 0.28
     baseWidthRatios:
     - 1
@@ -2950,7 +2959,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.BoardHouseVisual
   usableSize: {x: 0.14354067, y: 0.15425532}
-  centerOffset: {x: 0, y: 0}
+  centerOffset: {x: 0.12, y: 0}
   angle: 15
   pieceScale: 1
 --- !u!114 &670012252
@@ -3323,6 +3332,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.GameplayUI
   catalog: {fileID: 11400000, guid: 5ed505fc40feed84faa7737a3cc35aa9, type: 2}
+  theme: {fileID: 11400000, guid: 9d4e7a2c1f3b48e6b5a0c9d8e7f6a5b4, type: 2}
   activePlayerLabel: {fileID: 1132085472}
   houseLabel: {fileID: 470822027}
   progressLabel: {fileID: 2040609275}
@@ -8755,7 +8765,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.BoardHouseVisual
   usableSize: {x: 0.14354067, y: 0.16489361}
-  centerOffset: {x: 0, y: 0}
+  centerOffset: {x: -0.08, y: 0}
   angle: 14
   pieceScale: 1
 --- !u!1 &1744082803
@@ -9111,7 +9121,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Uma equipe, uma aventura. Cada desafio faz todos avan\xE7arem!"
+  m_text: "Cada um joga na sua vez. A equipe pode ajudar!"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: e577b141ea28c404baf97f52841d3c84, type: 2}
   m_sharedMaterial: {fileID: -4143929974862330013, guid: e577b141ea28c404baf97f52841d3c84, type: 2}
@@ -9240,7 +9250,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.BoardHouseVisual
   usableSize: {x: 0.1375598, y: 0.16489361}
-  centerOffset: {x: 0, y: 0}
+  centerOffset: {x: 0.2, y: 0}
   angle: -25
   pieceScale: 1
 --- !u!1 &1802546542
@@ -9634,7 +9644,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.BoardHouseVisual
   usableSize: {x: 0.1375598, y: 0.15425532}
-  centerOffset: {x: 0, y: 0}
+  centerOffset: {x: -0.06, y: 0}
   angle: -8
   pieceScale: 1
 --- !u!1 &1858883849
@@ -10102,7 +10112,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Quem conduz a rodada
+  m_text: Vez de
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: e577b141ea28c404baf97f52841d3c84, type: 2}
   m_sharedMaterial: {fileID: -4143929974862330013, guid: e577b141ea28c404baf97f52841d3c84, type: 2}

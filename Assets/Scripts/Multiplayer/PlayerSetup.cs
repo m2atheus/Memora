@@ -14,7 +14,7 @@ namespace Memora.Multiplayer
             out List<PlayerData> players, out string error)
         {
             players = null;
-            error = "Escolha de 2 a 6 participantes.";
+            error = "Escolha de 1 a 6 participantes.";
             if (count < PlayerManager.MinimumPlayers || count > PlayerManager.MaximumPlayers)
                 return false;
             var roster = new List<PlayerData>();

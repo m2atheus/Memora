@@ -19,17 +19,30 @@ namespace Memora.Gameplay
         private GameManager game;
         private float resolveRemaining;
         private bool completionSent;
+        private bool solo;
         public MemorySession Session { get; private set; }
         public int MatchedPairs => Session == null ? 0 : Session.Cards.Count(card => card.IsMatched) / 2;
         public bool IsResolving => resolveRemaining > 0f || cards.Any(card => card.gameObject.activeSelf && card.IsAnimating);
         public event Action Completed;
         public event Action<string> FeedbackChanged;
+        /// <summary>Pairs found, pairs in the challenge and whether the last attempt matched (null when a challenge starts).</summary>
+        public event Action<int, int, bool?> PairProgress;
+
+        /// <summary>Presentation only: passes the visual theme to every card.</summary>
+        public void SetTheme(GameplayTheme theme)
+        {
+            foreach (MemoryCardUI card in cards) card.SetTheme(theme);
+        }
         private void Awake() { foreach (MemoryCardUI card in cards) card.Clicked += OnClick; }
         private void OnClick(int index) => TrySelect(index);
 
-        public void Begin(GameManager owner, int pairCount, int seed)
+        public void Begin(GameManager owner, int pairCount, int seed) => Begin(owner, pairCount, seed, false);
+
+        /// <summary>Starts the active player's challenge. Solo only changes the wording, never the rules.</summary>
+        public void Begin(GameManager owner, int pairCount, int seed, bool solo)
         {
             game = owner;
+            this.solo = solo;
             if (Session != null) Session.PairResolved -= OnPair;
             var random = new System.Random(seed);
             var groups = cardPool.GroupBy(card => card.AssociationId).Select(group => group.ToArray()).ToList();
@@ -48,7 +61,9 @@ namespace Memora.Gameplay
                 cards[i].gameObject.SetActive(i < deck.Count);
                 if (i < deck.Count) cards[i].Bind(Session.Cards[i], i, owner);
             }
-            FeedbackChanged?.Invoke("Virem duas cartas e procurem os pares. Conversem para lembrar!");
+            PairProgress?.Invoke(0, pairCount, null);
+            FeedbackChanged?.Invoke(solo ? "Vire duas cartas e procure os pares. Observe com atenção!"
+                : "Vire duas cartas e procure os pares. A equipe pode ajudar a lembrar!");
         }
         private static void Shuffle<T>(IList<T> list, System.Random random)
         {
@@ -59,7 +74,13 @@ namespace Memora.Gameplay
         private void OnPair(MatchResolvedEvent result)
         {
             resolveRemaining = result.IsMatch ? .55f : 1.15f;
-            FeedbackChanged?.Invoke(result.IsMatch ? "Muito bem! Vocês encontraram um par." : "Ainda não formou um par. Observem e tentem de novo!");
+            if (!result.IsMatch)
+                for (int i = 0; i < Session.Cards.Count && i < cards.Length; i++)
+                    if (Session.Cards[i].IsFaceUp && !Session.Cards[i].IsMatched) cards[i].PlayMismatch();
+            PairProgress?.Invoke(MatchedPairs, Session.Cards.Count / 2, result.IsMatch);
+            FeedbackChanged?.Invoke(result.IsMatch
+                ? solo ? "Muito bem! Você encontrou um par!" : "Muito bem! Mais um par para a equipe!"
+                : solo ? "Quase! Guarde onde estão essas cartas e tente de novo." : "Quase! Lembrem juntos onde estão essas cartas.");
         }
         private void Update()
         {

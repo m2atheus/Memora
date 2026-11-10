@@ -10,7 +10,8 @@ namespace Memora.Tests
 {
     public sealed class MenuSetupTests : TestAssets
     {
-        [TestCase(1, false)]
+        [TestCase(0, false)]
+        [TestCase(1, true)]
         [TestCase(2, true)]
         [TestCase(6, true)]
         [TestCase(7, false)]

@@ -323,7 +323,7 @@ namespace Memora.Editor
 
         private static void Brand(RectTransform content)
         {
-            Pill("LocalPlayers", content, "2 a 6 jogadores  •  no mesmo computador", new Vector2(525f, 397f), new Vector2(550f, 52f), Hex("E8EEF4"), Ink, 19f);
+            Pill("LocalPlayers", content, "1 a 6 jogadores  •  no mesmo computador", new Vector2(525f, 397f), new Vector2(550f, 52f), Hex("E8EEF4"), Ink, 19f);
             Label("Footer", content, "Cada lembrança fica melhor quando é compartilhada.", new Vector2(0f, -408f), new Vector2(1500f, 48f), 21f, Muted);
         }
 
@@ -381,7 +381,7 @@ namespace Memora.Editor
             Label("Description", screen.content, "Escolham seus nomes. A próxima descoberta é de vocês!", new Vector2(0f, 214f), new Vector2(1400f, 55f), 27f, Muted);
             RectTransform card = CardPanel("SetupPanel", screen.content, new Vector2(0f, -73f), new Vector2(1460f, 530f));
             Label("TeamHeading", card, "Quantos vão jogar?", new Vector2(-433f, 165f), new Vector2(500f, 62f), 34f, Ink, TextAlignmentOptions.Center, true);
-            Label("TeamHint", card, "De 2 a 6 participantes,\nno mesmo computador.", new Vector2(-433f, 95f), new Vector2(500f, 80f), 23f, Muted);
+            Label("TeamHint", card, "De 1 a 6 participantes,\nno mesmo computador.", new Vector2(-433f, 95f), new Vector2(500f, 80f), 23f, Muted);
             Button fewer = Button("FewerPlayersButton", card, "-", new Vector2(-597f, -6f), new Vector2(76f, 76f), Hex("E4EBF7"), Blue, 40f);
             TMP_Text count = Label("PlayerCount", card, "2 jogadores", new Vector2(-433f, -6f), new Vector2(245f, 82f), 34f, Ink, TextAlignmentOptions.Center, true);
             Button more = Button("MorePlayersButton", card, "+", new Vector2(-269f, -6f), new Vector2(76f, 76f), Hex("E4EBF7"), Blue, 40f);

@@ -1,4 +1,5 @@
 using System;
+using Memora.Gameplay;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -6,8 +7,12 @@ using UnityEngine.UI;
 
 namespace Memora.Views
 {
+    /// <summary>
+    /// Main menu view. Behaviour lives here; MainMenuView.Skin.cs restyles the existing scene objects once at startup
+    /// with the shared <see cref="GameplayTheme"/> (same card and button language as the gameplay pause).
+    /// </summary>
     [DisallowMultipleComponent]
-    public sealed class MainMenuView : MonoBehaviour
+    public sealed partial class MainMenuView : MonoBehaviour
     {
         [SerializeField] private Button newGameButton;
         [SerializeField] private Button continueButton;
@@ -19,6 +24,7 @@ namespace Memora.Views
         [SerializeField] private TMP_Text confirmationAcceptLabel;
         [SerializeField] private Button confirmButton;
         [SerializeField] private Button cancelButton;
+        [SerializeField] private GameplayTheme theme;
         private bool canContinue;
 
         public event Action NewGameRequested;
@@ -26,6 +32,8 @@ namespace Memora.Views
         public event Action ExitRequested;
         public event Action Confirmed;
         public event Action Cancelled;
+
+        private void Awake() => ApplySkin();
 
         private void OnEnable()
         {
@@ -55,6 +63,7 @@ namespace Memora.Views
         {
             canContinue = available;
             continueButton.interactable = available;
+            RefreshLabels();
         }
 
         public void SetBusy(bool busy)
@@ -62,6 +71,7 @@ namespace Memora.Views
             newGameButton.interactable = !busy;
             continueButton.interactable = !busy && canContinue;
             exitButton.interactable = !busy;
+            RefreshLabels();
         }
 
         public void ShowFeedback(string message) => feedbackLabel.text = message;
@@ -72,18 +82,30 @@ namespace Memora.Views
             confirmationTitle.text = title;
             confirmationMessage.text = message;
             confirmationAcceptLabel.text = accept;
-            confirmationPanel.SetActive(true);
+            if (confirmationModal != null) confirmationModal.Show();
+            else confirmationPanel.SetActive(true);
             Select(cancelButton);
         }
 
         public void HideConfirmation()
         {
-            confirmationPanel.SetActive(false);
+            if (confirmationModal != null) confirmationModal.Hide();
+            else confirmationPanel.SetActive(false);
             SetBusy(false);
             Select(newGameButton);
         }
 
         public void FocusDefault() => Select(newGameButton);
+
+        /// <summary>A disabled button (e.g. "Continuar" without a save) also dims its label, not only its pill.</summary>
+        private void RefreshLabels()
+        {
+            foreach (Button button in new[] { newGameButton, continueButton, exitButton })
+            {
+                TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.alpha = button.interactable ? 1f : .55f;
+            }
+        }
 
         private static void Select(Button button)
         {

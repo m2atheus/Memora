@@ -141,7 +141,7 @@ namespace Memora.Editor
             Text(teamHeading, "1. Quantos vão jogar?", 32f, PrimaryInk).alignment = TextAlignmentOptions.MidlineLeft;
             Size(teamHeading, 44f);
             RectTransform teamHint = Move(content, "TeamHint", quantity);
-            Text(teamHint, "De 2 a 6 participantes,\nno mesmo computador.", 25f, QuantityHintInk, true).alignment = TextAlignmentOptions.MidlineLeft;
+            Text(teamHint, "De 1 a 6 participantes,\nno mesmo computador.", 25f, QuantityHintInk, true).alignment = TextAlignmentOptions.MidlineLeft;
             Size(teamHint, 54f);
             RectTransform counter = Container(quantity, "PlayerCountControls");
             Horizontal(counter, 12f).childForceExpandWidth = false;

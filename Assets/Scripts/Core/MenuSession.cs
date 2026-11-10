@@ -140,10 +140,16 @@ namespace Memora.Core
             }
             if (!gameManager.TryRestoreGame(roster, result.Data.currentLevelId, result.Data.cooperativeScore, out error))
                 return false;
-            if (result.Data.checkpoint == "board-round" || result.Data.checkpoint == "board-finished")
+            if (result.Data.IsBoard)
             {
-                gameManager.Journey.Restore(result.Data.levelProgress + 1, result.Data.boardCompletedChallenges);
-                gameManager.Players.TrySetTurn(result.Data.activePlayerIndex);
+                // Load() already migrated version-1 saves, so every player carries an individual house.
+                var houses = new List<int>();
+                foreach (SavedPlayerData player in result.Data.players) houses.Add(player.house);
+                if (!gameManager.TryRestoreBoard(houses, result.Data.activePlayerIndex, out error))
+                {
+                    gameManager.TryReturnToMenu();
+                    return false;
+                }
             }
             if (!gameManager.TryStartPlaying()) { error = "Não foi possível retomar a partida."; return false; }
             newGamePending = false;
@@ -173,8 +179,8 @@ namespace Memora.Core
 
         private SaveData CaptureLevelStart() => gameManager.Levels.CurrentLevel.SceneName == BoardGameplayScene
             ? SaveData.CreateBoardCheckpoint(gameManager.Levels.CurrentLevel.Id, gameManager.Levels.CurrentIndex,
-                gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.CurrentHouse,
-                gameManager.Journey.CompletedChallenges, gameManager.Players.CurrentPlayerIndex)
+                gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.Houses,
+                gameManager.Players.CurrentPlayerIndex)
             : SaveData.CreateLevelStart(gameManager.Levels.CurrentLevel.Id,
                 gameManager.Levels.CurrentIndex, gameManager.Scores.Score, gameManager.Players.Players);
 

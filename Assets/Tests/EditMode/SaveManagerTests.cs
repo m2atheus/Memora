@@ -74,7 +74,6 @@ namespace Memora.Tests
         }
 
         [TestCase(0)]
-        [TestCase(1)]
         [TestCase(7)]
         public void RejectsInvalidRosterSize(int count)
         {
@@ -157,6 +156,55 @@ namespace Memora.Tests
             Directory.CreateDirectory(directory);
             File.WriteAllBytes(manager.FilePath, new byte[1024 * 1024 + 1]);
             Assert.That(manager.Load().Status, Is.EqualTo(SaveStatus.Corrupt));
+        }
+
+        [Test]
+        public void SoloRosterIsAValidSave()
+        {
+            SaveData data = SaveData.CreateLevelStart("logic", 0, 0, new List<PlayerData> { new PlayerData("solo", "Ana", Color.blue) });
+            Assert.That(manager.TrySave(data, false, out string error), Is.True, error);
+            Assert.That(manager.Load().IsValid, Is.True);
+        }
+
+        [Test]
+        public void LegacySharedBoardProgressIsMigratedToIndividualHouses()
+        {
+            // Version 1 stored one shared house: levelProgress = house - 1.
+            SaveData legacy = SaveData.CreateLevelStart("memory", 0, 60, new List<PlayerData>
+            {
+                new PlayerData("a", "Ana", Color.blue, "blue"), new PlayerData("b", "Bia", Color.red, "red"), new PlayerData("c", "Caio", Color.green, "green")
+            });
+            legacy.version = SaveData.LegacyVersion;
+            legacy.checkpoint = "board-round";
+            legacy.levelProgress = 6; legacy.boardCompletedChallenges = 6; legacy.activePlayerIndex = 2;
+            WriteRaw(legacy);
+            SaveLoadResult result = manager.Load();
+            Assert.That(result.Status, Is.EqualTo(SaveStatus.Valid), result.Message);
+            Assert.That(result.Data.version, Is.EqualTo(SaveData.CurrentVersion));
+            Assert.That(result.Data.players.ConvertAll(player => player.house), Is.EqualTo(new[] { 7, 7, 7 }));
+            Assert.That(result.Data.activePlayerIndex, Is.EqualTo(2));
+            Assert.That(result.Data.cooperativeScore, Is.EqualTo(60));
+            Assert.That(result.Data.checkpoint, Is.EqualTo("board-round"));
+            Assert.That(manager.TrySave(result.Data, true, out string error), Is.True, error);
+        }
+
+        [Test]
+        public void IndividualBoardCheckpointRequiresConsistentHousesAndAnUnfinishedActivePlayer()
+        {
+            var roster = new List<PlayerData> { new PlayerData("a", "Ana", Color.blue, "blue"), new PlayerData("b", "Bia", Color.red, "red") };
+            SaveData data = SaveData.CreateBoardCheckpoint("memory", 0, 40, roster, new[] { 15, 4 }, 1);
+            Assert.That(SaveManager.TryValidate(data, out string error), Is.True, error);
+            Assert.That(data.checkpoint, Is.EqualTo("board-round"));
+            Assert.That(data.boardCompletedChallenges, Is.EqualTo(17));
+            data.activePlayerIndex = 0; data.levelProgress = 14;
+            Assert.That(SaveManager.TryValidate(data, out _), Is.False, "A player who arrived cannot hold the turn.");
+            data = SaveData.CreateBoardCheckpoint("memory", 0, 40, roster, new[] { 15, 15 }, 0);
+            Assert.That(data.checkpoint, Is.EqualTo("board-finished"));
+            Assert.That(SaveManager.TryValidate(data, out error), Is.True, error);
+            data.players[1].house = 16;
+            Assert.That(SaveManager.TryValidate(data, out _), Is.False);
+            data.players[1].house = 0;
+            Assert.That(SaveManager.TryValidate(data, out _), Is.False);
         }
 
         private void WriteRaw(SaveData data)
