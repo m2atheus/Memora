@@ -54,6 +54,7 @@ namespace Memora.Views
         private void Refresh()
         {
             countLabel.text = playerCount == 1 ? "1 jogador" : $"{playerCount} jogadores";
+            FitCountPill();
             fewerButton.interactable = playerCount > PlayerManager.MinimumPlayers;
             moreButton.interactable = playerCount < PlayerManager.MaximumPlayers;
             for (int i = 0; i < nameInputs.Length; i++)

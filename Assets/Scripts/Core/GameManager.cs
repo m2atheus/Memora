@@ -35,7 +35,7 @@ namespace Memora.Core
         public SpecialCardSettings SpecialCardSettings => specialCards ??= new SpecialCardSettings();
         /// <summary>The special card to hide in the running challenge (None for a normal challenge).</summary>
         public SpecialCardType PendingSpecialCard
-            => Turns.Phase == TurnPhase.Challenge && SpecialCards.TryGetPending(Turns.ChallengeHouse, Turns.CanSkipTurn, out SpecialCardType type)
+            => Turns.Phase == TurnPhase.Challenge && SpecialCards.TryGetPending(Turns.ChallengeHouse, Turns.CanSkipTurn, Turns.CanRetreat, out SpecialCardType type)
                 ? type : SpecialCardType.None;
         public bool IsPlaying => StateMachine.CurrentState == GameState.Playing;
         public int SessionVersion { get; private set; }
@@ -164,7 +164,7 @@ namespace Memora.Core
             outcome = default;
             if (isChangingFlow || !IsPlaying || Turns.Phase != TurnPhase.Challenge) return false;
             int house = Turns.ChallengeHouse;
-            if (!SpecialCards.TryGetPending(house, Turns.CanSkipTurn, out SpecialCardType type)) return false;
+            if (!SpecialCards.TryGetPending(house, Turns.CanSkipTurn, Turns.CanRetreat, out SpecialCardType type)) return false;
             if (!Turns.TryApplySpecialCard(type, out outcome)) return false;
             SpecialCards.TryConsume(house);
             return true;

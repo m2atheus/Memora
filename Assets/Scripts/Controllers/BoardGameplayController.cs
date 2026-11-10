@@ -19,6 +19,8 @@ namespace Memora.Controllers
         private const float TurnBannerSeconds = 1.6f;
         /// <summary>Time to read a special card's message before its effect plays out.</summary>
         private const float SpecialMessageSeconds = 1.9f;
+        /// <summary>Shorter beat before a shuffle: the cards themselves show what is happening.</summary>
+        private const float ShuffleMessageSeconds = .6f;
         [SerializeField] private BoardPathView boardView;
         [SerializeField] private MemoryChallenge challenge;
         [SerializeField] private GameplayUI ui;
@@ -134,14 +136,29 @@ namespace Memora.Controllers
             GameManager game = session.Game;
             PlayerData mover = game.Players.Players[outcome.PlayerIndex];
             PlayerData next = game.Players.Players[outcome.NextPlayerIndex];
-            ui.ShowSpecialFeedback(outcome.Type, SpecialCardPresentation.Message(outcome, next));
+            bool solo = game.Turns.IsSolo;
+            // A challenge ended by the card takes no more clicks from here on (it was already ended in the rules).
+            if (outcome.EndsChallenge) challenge.Abort();
+            ui.ShowSpecialFeedback(outcome.Type, SpecialCardPresentation.Message(outcome, next, solo));
             ui.SetRoundStatus(SpecialCardPresentation.Title(outcome.Type));
+
+            if (outcome.Type == SpecialCardType.Shuffle)
+            {
+                // The message is read, the cards still in play swap places, then the same challenge goes on.
+                yield return WaitWhilePlaying(ShuffleMessageSeconds);
+                ui.SetRoundStatus("Embaralhando...");
+                challenge.BeginShuffle(Random.Range(0, int.MaxValue));
+                while (challenge.IsShuffling) yield return null;
+                ui.SetRoundStatus("Desafio em andamento");
+                challenge.ResumeAfterSpecial("As cartas mudaram de lugar! Continue procurando os pares.");
+                transitioning = false;
+                yield break;
+            }
             yield return WaitWhilePlaying(SpecialMessageSeconds);
 
             if (outcome.Type == SpecialCardType.SkipTurn)
             {
                 // The unfinished challenge is discarded; the next player starts a fresh one. No piece moves.
-                challenge.Abort();
                 ui.HideChallenge();
                 RefreshTurnVisuals();
                 ui.SetRoundStatus("Sua vez está chegando!");
@@ -153,8 +170,8 @@ namespace Memora.Controllers
                 yield break;
             }
 
-            // Forward/back: the challenge steps aside so the piece can be seen moving, then comes back unchanged.
-            bool solo = game.Turns.IsSolo;
+            // Forward/back: the challenge steps aside so the piece can be seen moving. Forward then brings the same
+            // challenge back; back (a penalty) ends it and the turn goes on as committed by the rules.
             ui.HideChallenge();
             ui.SetRoundStatus(outcome.Type == SpecialCardType.BackOneHouse ? "Peça voltando..." : "Peça avançando...");
             ui.SetBoardHint(SpecialCardPresentation.MoveHint(outcome, mover, solo));
@@ -166,10 +183,18 @@ namespace Memora.Controllers
             PlaceLogicalPieces();
             ui.Refresh(game);
 
+            if (outcome.Type == SpecialCardType.BackOneHouse)
+            {
+                // Penalty: the challenge is over without any advance. Multiplayer: the next player's turn begins.
+                // Solo: a new challenge opens at the house the piece went back to (never the whole match).
+                yield return ShowPenaltyTransition(mover, outcome.ToHouse);
+                yield return OpenNextRound(NextRoundDelay);
+                yield break;
+            }
+
             if (outcome.EndsChallenge)
             {
                 // "Avance uma casa" reached the arrival: the usual individual arrival applies.
-                challenge.Abort();
                 if (game.Journey.IsFinished)
                 {
                     game.StateMachine.TryTransitionTo(GameState.Finished);
@@ -191,9 +216,7 @@ namespace Memora.Controllers
             ui.SetBoardHint(solo ? "Agora continue o seu desafio!" : $"{mover.DisplayName}, continue o desafio. A equipe pode ajudar!");
             ui.ReturnToChallenge();
             yield return WaitWhilePlaying(.25f);
-            challenge.ResumeAfterSpecial(outcome.Type == SpecialCardType.BackOneHouse
-                ? "Sem problemas! Continue procurando os pares."
-                : "Continue procurando os pares!");
+            challenge.ResumeAfterSpecial("Continue procurando os pares!");
             transitioning = false;
         }
         private void OnChallengeCompleted()
@@ -251,6 +274,28 @@ namespace Memora.Controllers
             yield return WaitWhilePlaying(TurnBannerSeconds);
             ui.HideTurnBanner();
         }
+        /// <summary>After "Volte uma casa": who plays next (multiplayer) or the new challenge at the destination (solo).</summary>
+        private IEnumerator ShowPenaltyTransition(PlayerData mover, int house)
+        {
+            GameManager game = session.Game;
+            PlayerData next = game.Turns.ActivePlayer;
+            RefreshTurnVisuals();
+            if (game.Turns.IsSolo)
+            {
+                ui.SetRoundStatus("Novo desafio a caminho");
+                ui.SetBoardHint($"Sua peça voltou para a casa {house}. Um novo desafio vai começar!");
+                ui.ShowTurnBanner("Você voltou uma casa!", $"Novo desafio na casa {house}!", next);
+            }
+            else
+            {
+                ui.SetRoundStatus("Sua vez está chegando!");
+                ui.SetBoardHint($"{mover.DisplayName} voltou para a casa {house}. Agora é a vez de {next.DisplayName}!");
+                ui.ShowTurnBanner($"{mover.DisplayName} voltou uma casa!", $"Agora é a vez de {next.DisplayName}!", next);
+            }
+            yield return WaitWhilePlaying(TurnBannerSeconds);
+            ui.HideTurnBanner();
+        }
+
         private void RefreshTurnVisuals()
         {
             GameManager game = session.Game;

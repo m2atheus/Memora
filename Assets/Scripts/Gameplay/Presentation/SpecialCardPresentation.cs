@@ -9,6 +9,8 @@ namespace Memora.Gameplay
     /// </summary>
     public static class SpecialCardPresentation
     {
+        public const string ShuffleMessage = "Embaralhamento! As cartas mudaram de lugar!";
+
         public static string Title(SpecialCardType type)
         {
             switch (type)
@@ -16,6 +18,7 @@ namespace Memora.Gameplay
                 case SpecialCardType.SkipTurn: return "Passar a vez!";
                 case SpecialCardType.BackOneHouse: return "Volte uma casa!";
                 case SpecialCardType.ForwardOneHouse: return "Avance uma casa!";
+                case SpecialCardType.Shuffle: return "Embaralhamento!";
                 default: return string.Empty;
             }
         }
@@ -28,6 +31,7 @@ namespace Memora.Gameplay
                 case SpecialCardType.SkipTurn: return new Color32(238, 92, 66, 255);
                 case SpecialCardType.BackOneHouse: return new Color32(245, 146, 32, 255);
                 case SpecialCardType.ForwardOneHouse: return new Color32(52, 184, 98, 255);
+                case SpecialCardType.Shuffle: return new Color32(140, 92, 230, 255);
                 default: return Color.white;
             }
         }
@@ -40,28 +44,39 @@ namespace Memora.Gameplay
                 case SpecialCardType.SkipTurn: return new Color32(255, 229, 222, 255);
                 case SpecialCardType.BackOneHouse: return new Color32(255, 238, 212, 255);
                 case SpecialCardType.ForwardOneHouse: return new Color32(222, 247, 229, 255);
+                case SpecialCardType.Shuffle: return new Color32(238, 230, 255, 255);
                 default: return Color.white;
             }
         }
 
         public static Sprite Icon(SpecialCardType type)
-            => type == SpecialCardType.SkipTurn ? ProceduralSprites.PassTurnArrow : ProceduralSprites.ForwardArrow;
+        {
+            switch (type)
+            {
+                case SpecialCardType.SkipTurn: return ProceduralSprites.PassTurnArrow;
+                case SpecialCardType.Shuffle: return ProceduralSprites.ShuffleArrows;
+                default: return ProceduralSprites.ForwardArrow;
+            }
+        }
 
         /// <summary>The back arrow is the forward arrow mirrored.</summary>
         public static bool IconMirrored(SpecialCardType type) => type == SpecialCardType.BackOneHouse;
 
         /// <summary>Message shown in the challenge when the card is revealed.</summary>
-        public static string Message(SpecialCardOutcome outcome, PlayerData next)
+        public static string Message(SpecialCardOutcome outcome, PlayerData next, bool solo = false)
         {
             switch (outcome.Type)
             {
                 case SpecialCardType.SkipTurn:
                     return next != null ? $"Ops! Sua vez passou! Agora é a vez de {next.DisplayName}!" : "Ops! Sua vez passou!";
                 case SpecialCardType.BackOneHouse:
-                    return "Um pequeno desvio! Volte uma casa e continue tentando!";
+                    return solo ? "Ops! Volte uma casa. Um novo desafio vai começar lá!"
+                        : next != null ? $"Ops! Volte uma casa. Depois é a vez de {next.DisplayName}!" : "Ops! Volte uma casa.";
                 case SpecialCardType.ForwardOneHouse:
                     return outcome.Arrived ? "Que sorte! Esse impulso leva você até a chegada!"
                         : "Que sorte! Avance uma casa e continue o desafio!";
+                case SpecialCardType.Shuffle:
+                    return ShuffleMessage;
                 default:
                     return string.Empty;
             }

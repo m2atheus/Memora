@@ -30,9 +30,43 @@ namespace Memora.Tests
                 Assert.That(houses.Distinct().Count(), Is.EqualTo(houses.Length), "At most one card per house.");
                 for (int i = 1; i < houses.Length; i++)
                     Assert.That(houses[i] - houses[i - 1], Is.GreaterThanOrEqualTo(2), "No special cards on consecutive houses.");
-                Assert.That(plan.Events.GroupBy(item => item.Type).Max(group => group.Count()), Is.LessThanOrEqualTo(2), "No type repeated too often.");
                 Assert.That(plan.Events.All(item => !item.Consumed), Is.True);
+                Assert.That(plan.Events.All(item => SpecialCardSettings.AllTypes.Contains(item.Type)), Is.True);
                 if (solo) Assert.That(plan.Events.Any(item => item.Type == SpecialCardType.SkipTurn), Is.False, "Never 'Passar a vez' in solo.");
+                Assert.That(plan.Events.GroupBy(item => item.Type).Max(group => group.Count()), Is.LessThanOrEqualTo(2), "No type repeated too often.");
+                // Spread over the board: every phase gets a card, none gets more than two.
+                int[] perPhase = Enumerable.Range(0, ChallengePhases.Count).Select(phase => houses.Count(house => ChallengePhases.IndexOf(house) == phase)).ToArray();
+                Assert.That(perPhase, Is.All.InRange(1, 2), "Special houses are balanced across the three phases (seed " + seed + ").");
+            }
+        }
+
+        [Test]
+        public void EveryPhaseCanHostSpecialCardsAndEveryEligibleHouseIsReached()
+        {
+            var seenHouses = new HashSet<int>();
+            var doubledPhase = new HashSet<int>();
+            for (int seed = 0; seed < 3000; seed++)
+            {
+                var plan = new SpecialCardPlan();
+                plan.Generate(new SpecialCardSettings(), false, new System.Random(seed));
+                foreach (SpecialCardEvent item in plan.Events) seenHouses.Add(item.House);
+                for (int phase = 0; phase < ChallengePhases.Count; phase++)
+                    if (plan.Events.Count(item => ChallengePhases.IndexOf(item.House) == phase) == 2) doubledPhase.Add(phase);
+            }
+            Assert.That(seenHouses, Is.EquivalentTo(Enumerable.Range(3, 12)), "Any house from 3 to 14 may host a card; never 1, 2 or 15.");
+            Assert.That(doubledPhase, Is.EquivalentTo(new[] { 0, 1, 2 }), "The phase receiving the fourth card varies.");
+        }
+
+        [Test]
+        public void TheFreeDrawIsStillAvailableWhenBalancingIsTurnedOff()
+        {
+            var settings = new SpecialCardSettings { balanceAcrossPhases = false };
+            for (int seed = 0; seed < 300; seed++)
+            {
+                var plan = new SpecialCardPlan();
+                plan.Generate(settings, false, new System.Random(seed));
+                Assert.That(plan.Count, Is.InRange(3, 4));
+                Assert.That(plan.Events.Select(item => item.House), Is.All.InRange(3, 14));
             }
         }
 
@@ -64,18 +98,37 @@ namespace Memora.Tests
                 multi[a] = multi.TryGetValue(a, out int countA) ? countA + 1 : 1;
                 solo[b] = solo.TryGetValue(b, out int countB) ? countB + 1 : 1;
             }
-            Assert.That(multi[SpecialCardType.SkipTurn] / (double)draws, Is.EqualTo(.30).Within(.01));
-            Assert.That(multi[SpecialCardType.BackOneHouse] / (double)draws, Is.EqualTo(.30).Within(.01));
-            Assert.That(multi[SpecialCardType.ForwardOneHouse] / (double)draws, Is.EqualTo(.40).Within(.01));
-            Assert.That(solo.ContainsKey(SpecialCardType.SkipTurn), Is.False);
-            Assert.That(solo[SpecialCardType.BackOneHouse] / (double)draws, Is.EqualTo(.50).Within(.01));
-            Assert.That(solo[SpecialCardType.ForwardOneHouse] / (double)draws, Is.EqualTo(.50).Within(.01));
+            foreach (SpecialCardType type in SpecialCardSettings.AllTypes)
+                Assert.That(multi[type] / (double)draws, Is.EqualTo(.25).Within(.01), type + " in multiplayer.");
+            Assert.That(solo.ContainsKey(SpecialCardType.SkipTurn), Is.False, "Never 'Passar a vez' in solo.");
+            Assert.That(solo[SpecialCardType.BackOneHouse] / (double)draws, Is.EqualTo(.34).Within(.01));
+            Assert.That(solo[SpecialCardType.ForwardOneHouse] / (double)draws, Is.EqualTo(.33).Within(.01));
+            Assert.That(solo[SpecialCardType.Shuffle] / (double)draws, Is.EqualTo(.33).Within(.01), "'Embaralhamento' also exists in solo.");
+
+            // Custom weights still follow their configured probabilities, and zero removes an effect.
+            var custom = new SpecialCardSettings { skipTurnWeight = 30f, backWeight = 30f, forwardWeight = 40f, shuffleWeight = 0f };
+            int forward = Enumerable.Range(0, draws).Count(_ => custom.PickType(random, false) == SpecialCardType.ForwardOneHouse);
+            Assert.That(forward / (double)draws, Is.EqualTo(.40).Within(.01));
+            Assert.That(Enumerable.Range(0, 2000).Any(_ => custom.PickType(random, false) == SpecialCardType.Shuffle), Is.False);
+        }
+
+        [Test]
+        public void ShuffleTakesTheSlotOfASpecialCardNeverAnEleventhCard()
+        {
+            ChallengeComposition first = ChallengeComposition.ForHouse(4, 4, SpecialCardType.Shuffle);
+            Assert.That((first.NormalCount, first.EmptyCount, first.SpecialCount, first.TotalCards), Is.EqualTo((8, 1, 1, 10)));
+            Assert.That(ChallengeComposition.ForHouse(8, 6, SpecialCardType.Shuffle).TotalCards, Is.EqualTo(13), "Later phases keep their progression.");
+            Assert.That(SpecialCardPlan.TryFromSaved(new List<SavedSpecialCard> { new SavedSpecialCard { house = 6, type = "Shuffle", consumed = true } }, out List<SpecialCardEvent> saved), Is.True, "Saved and restored by name.");
+            Assert.That(saved.Single(), Is.EqualTo(new SpecialCardEvent(6, SpecialCardType.Shuffle, true)));
+            var plan = new SpecialCardPlan();
+            Assert.That(plan.TryRestore(saved), Is.True);
+            Assert.That(plan.TryGetPending(6, true, out _), Is.False, "A consumed shuffle never comes back after loading.");
         }
 
         [Test]
         public void SettingsAreConfigurable()
         {
-            var settings = new SpecialCardSettings { minSpecialHouses = 2, maxSpecialHouses = 2, firstEligibleHouse = 5, lastEligibleHouse = 9, skipTurnWeight = 0f, backWeight = 0f, forwardWeight = 1f, maxSameType = 5 };
+            var settings = new SpecialCardSettings { minSpecialHouses = 2, maxSpecialHouses = 2, firstEligibleHouse = 5, lastEligibleHouse = 9, skipTurnWeight = 0f, backWeight = 0f, forwardWeight = 1f, shuffleWeight = 0f, maxSameType = 5 };
             var plan = new SpecialCardPlan();
             plan.Generate(settings, false, new System.Random(7));
             Assert.That(plan.Count, Is.EqualTo(2));
@@ -137,22 +190,105 @@ namespace Memora.Tests
         }
 
         [Test]
-        public void BackNeverGoesBelowHouseOneAndKeepsTheChallenge()
+        public void BackEndsTheChallengeWithoutAdvanceAndPassesTheTurn()
         {
-            TurnController turns = Turns(2, out _, out BoardJourney journey);
-            journey.Restore(new[] { 7, 3 });
+            // The example of the specification: players at houses 5, 4 and 6; the first one finds "Volte uma casa!".
+            TurnController turns = Turns(3, out _, out BoardJourney journey);
+            journey.Restore(new[] { 5, 4, 6 });
+            turns.Reset();
+            Assert.That(turns.TryBeginChallenge(), Is.True);
+            Assert.That(turns.TryApplySpecialCard(SpecialCardType.BackOneHouse, out SpecialCardOutcome outcome), Is.True);
+            Assert.That((outcome.FromHouse, outcome.ToHouse), Is.EqualTo((5, 4)));
+            Assert.That(outcome.EndsChallenge && !outcome.Arrived, Is.True, "The challenge ends at once.");
+            Assert.That(journey.Houses, Is.EqualTo(new[] { 4, 4, 6 }), "Only the active piece goes back.");
+            Assert.That(turns.Phase, Is.EqualTo(TurnPhase.Idle));
+            Assert.That(outcome.NextPlayerIndex, Is.EqualTo(1));
+            Assert.That(turns.ActiveIndex, Is.EqualTo(1), "The turn passes to the second player.");
+            Assert.That(turns.TryCompleteChallenge(out _), Is.False, "No advance for the ended challenge.");
+            Assert.That(turns.TryApplySpecialCard(SpecialCardType.BackOneHouse, out _), Is.False, "No effect outside a challenge.");
+            Assert.That(turns.TryBeginChallenge(), Is.True, "Exactly one new challenge, for the next player.");
+            Assert.That(turns.ChallengeHouse, Is.EqualTo(4));
+            Assert.That(turns.TryBeginChallenge(), Is.False);
+            Assert.That(journey.Houses, Is.EqualTo(new[] { 4, 4, 6 }));
+        }
+
+        [Test]
+        public void SoloBackOpensANewChallengeAtTheDestinationHouse()
+        {
+            TurnController turns = Turns(1, out _, out BoardJourney journey);
+            journey.Restore(new[] { 7 });
             turns.Reset();
             turns.TryBeginChallenge();
+            Assert.That(turns.ChallengePairCount, Is.EqualTo(6));
             Assert.That(turns.TryApplySpecialCard(SpecialCardType.BackOneHouse, out SpecialCardOutcome outcome), Is.True);
-            Assert.That(outcome.ToHouse, Is.EqualTo(6));
-            Assert.That(journey.Houses, Is.EqualTo(new[] { 6, 3 }));
-            Assert.That(turns.Phase, Is.EqualTo(TurnPhase.Challenge));
-            Assert.That(turns.ActiveIndex, Is.Zero, "Going back never passes the turn.");
+            Assert.That(outcome.EndsChallenge, Is.True);
+            Assert.That(journey.Houses, Is.EqualTo(new[] { 6 }));
+            Assert.That(turns.ActiveIndex, Is.Zero, "Solo never waits for another player.");
+            Assert.That(turns.Phase, Is.EqualTo(TurnPhase.Idle));
+            Assert.That(turns.TryBeginChallenge(), Is.True, "Only the challenge cycle restarts, never the match.");
+            Assert.That(turns.ChallengeHouse, Is.EqualTo(6), "The new challenge belongs to house 6.");
+            Assert.That(turns.TryCompleteChallenge(out int destination) && destination == 7, Is.True, "Solving it advances normally again.");
 
-            journey.Restore(new[] { 1, 3 });
+            // Lower limit: never below house 1, and a "Volte uma casa" card is not offered there.
+            journey.Restore(new[] { 1 });
+            turns.Reset();
+            turns.TryBeginChallenge();
+            Assert.That(turns.CanRetreat, Is.False);
             Assert.That(journey.TryRetreat(0), Is.False, "No house below 1.");
             Assert.That(turns.TryApplySpecialCard(SpecialCardType.BackOneHouse, out _), Is.False);
-            Assert.That(journey.HouseOf(0), Is.EqualTo(1));
+            Assert.That(turns.Phase, Is.EqualTo(TurnPhase.Challenge), "A rejected card changes nothing.");
+            var plan = new SpecialCardPlan();
+            plan.TryRestore(new[] { new SpecialCardEvent(1, SpecialCardType.BackOneHouse) });
+            Assert.That(plan.TryGetPending(1, true, false, out _), Is.False, "Not shown where going back is impossible.");
+            Assert.That(plan.RemainingCount, Is.EqualTo(1), "Not consumed either.");
+        }
+
+        [Test]
+        public void ShuffleKeepsTheTurnThePiecesAndTheChallenge()
+        {
+            TurnController turns = Turns(2, out _, out BoardJourney journey);
+            journey.Restore(new[] { 4, 9 });
+            turns.Reset();
+            turns.TryBeginChallenge();
+            Assert.That(turns.TryApplySpecialCard(SpecialCardType.Shuffle, out SpecialCardOutcome outcome), Is.True);
+            Assert.That(outcome.EndsChallenge || outcome.MovesPiece || outcome.Arrived, Is.False);
+            Assert.That(outcome.NextPlayerIndex, Is.Zero);
+            Assert.That(journey.Houses, Is.EqualTo(new[] { 4, 9 }));
+            Assert.That(turns.Phase, Is.EqualTo(TurnPhase.Challenge), "The same challenge goes on.");
+            Assert.That(turns.ChallengePairCount, Is.EqualTo(4), "Same number of pairs to win.");
+            Assert.That(turns.TryCompleteChallenge(out int destination) && destination == 5, Is.True);
+
+            TurnController solo = Turns(1, out _, out _);
+            solo.TryBeginChallenge();
+            Assert.That(solo.TryApplySpecialCard(SpecialCardType.Shuffle, out _), Is.True, "Shuffle also works in solo.");
+            Assert.That(solo.Phase, Is.EqualTo(TurnPhase.Challenge));
+        }
+
+        // ---------- shuffle permutation ----------
+
+        [TestCase(2)] [TestCase(3)] [TestCase(5)] [TestCase(8)] [TestCase(13)] [TestCase(17)]
+        public void ShuffleMovesEveryCardOnceAndChangesTheArrangement(int count)
+        {
+            var random = new System.Random(count);
+            for (int run = 0; run < 300; run++)
+            {
+                // Pairs plus a couple of empty cards, like a challenge half solved.
+                var signatures = Enumerable.Range(0, count).Select(i => i >= count - 2 && count > 3 ? "empty" : "pair:" + i / 2).ToList();
+                int[] target = CardShuffle.Plan(signatures, random);
+                Assert.That(target.OrderBy(i => i), Is.EqualTo(Enumerable.Range(0, count)), "A permutation: no card lost or duplicated.");
+                Assert.That(Enumerable.Range(0, count).All(i => target[i] != i), Is.True, "Every card changes place.");
+                if (signatures.Distinct().Count() > 1)
+                    Assert.That(CardShuffle.ChangesArrangement(signatures, target), Is.True, "The new layout looks different.");
+            }
+        }
+
+        [Test]
+        public void ShuffleHandlesTinyAndUniformGroups()
+        {
+            Assert.That(CardShuffle.Plan(new string[0], new System.Random(1)), Is.Empty);
+            Assert.That(CardShuffle.Plan(new[] { "pair:a" }, new System.Random(1)), Is.EqualTo(new[] { 0 }));
+            Assert.That(CardShuffle.Plan(new[] { "pair:a", "pair:a" }, new System.Random(1)), Is.EqualTo(new[] { 1, 0 }), "The last pair still visibly swaps.");
+            Assert.That(CardShuffle.Plan(new[] { "pair:a", "pair:a", "empty" }, new System.Random(3)).Distinct().Count(), Is.EqualTo(3));
         }
 
         [Test]
@@ -280,7 +416,7 @@ namespace Memora.Tests
 
         // ---------- grid ----------
 
-        [TestCase(8)] [TestCase(9)] [TestCase(12)] [TestCase(13)] [TestCase(16)] [TestCase(17)]
+        [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(12)] [TestCase(13)] [TestCase(16)] [TestCase(17)]
         public void GridFitsTheAreaKeepsProportionsAndReadableCards(int count)
         {
             var cell = new Vector2(192f, 214f);
@@ -290,7 +426,8 @@ namespace Memora.Tests
             Assert.That(layout.Size.x, Is.LessThanOrEqualTo(area.x + .01f));
             Assert.That(layout.Size.y, Is.LessThanOrEqualTo(area.y + .01f));
             Assert.That(layout.Scale, Is.InRange(.9f, ChallengePanelLayout.MaxCardScale), "Cards between 90% and 120% of their authored size.");
-            if (count <= 9) Assert.That(layout.Scale, Is.EqualTo(ChallengePanelLayout.MaxCardScale), "Few cards are shown big, not tiny in a large panel.");
+            if (count <= 10) Assert.That(layout.Scale, Is.EqualTo(ChallengePanelLayout.MaxCardScale), "Few cards are shown big, not tiny in a large panel.");
+            if (count == 10) Assert.That((layout.Columns, layout.Rows), Is.EqualTo((5, 2)), "The first phase's 10 cards: 5 columns x 2 rows.");
             Assert.That(layout.ScaledCell.x / layout.ScaledCell.y, Is.EqualTo(cell.x / cell.y).Within(.001f), "Card proportions are kept.");
             Assert.That(layout.Rows, Is.LessThanOrEqualTo(3));
             var rects = Enumerable.Range(0, count).Select(i => new Rect(layout.Position(i) - layout.ScaledCell * .5f, layout.ScaledCell)).ToArray();
@@ -307,7 +444,7 @@ namespace Memora.Tests
                 Assert.That(row.Min(rect => rect.xMin) + row.Max(rect => rect.xMax), Is.EqualTo(0f).Within(.01f));
         }
 
-        [TestCase(8)] [TestCase(9)] [TestCase(12)] [TestCase(13)] [TestCase(16)] [TestCase(17)]
+        [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(12)] [TestCase(13)] [TestCase(16)] [TestCase(17)]
         public void ChallengePanelUsesMostOfTheScreenBelowTheHud(int count)
         {
             MemoryGridLayout grid = MemoryGridLayout.Compute(count, new Vector2(192f, 214f), 20f, ChallengePanelLayout.MaxGridArea, ChallengePanelLayout.MaxCardScale);

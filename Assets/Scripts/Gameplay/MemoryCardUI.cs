@@ -11,8 +11,9 @@ namespace Memora.Gameplay
     /// <summary>
     /// Presentation of one memory card. Rules stay in MemorySession; this view adds an illustrated back and front,
     /// hover/press feedback, a lifted flip, a celebrated match and a gentle, non-punitive mismatch shake.
-    /// A card can also be bound to a special card: same back (indistinguishable while face down), and a coloured
-    /// face with an icon and the effect's name once revealed. All motion freezes while the game is paused.
+    /// A card can also be bound to a special card (a coloured face with an icon and the effect's name) or to an
+    /// empty card (a calm cream face with a small neutral cloud and "Nada aqui"). Both share the exact same back as
+    /// every other card, so nothing gives them away while face down. All motion freezes while the game is paused.
     /// </summary>
     public sealed class MemoryCardUI : MonoBehaviour
     {
@@ -36,8 +37,17 @@ namespace Memora.Gameplay
         private static readonly Color BackRim = new Color32(96, 172, 255, 255);
         private static readonly Color BackCloud = new Color32(84, 156, 255, 150);
         private TMP_FontAsset bodyFont, titleFont;
+        private MemoryCardKind kind = MemoryCardKind.Normal;
         private SpecialCardType special;
-        private bool specialFaceUp, specialCelebrated;
+        /// <summary>Face state of an extra (empty or special) card, which has no CardModel.</summary>
+        private bool extraFaceUp, specialCelebrated;
+        // Empty card face: very light cream sheet, soft sand rim and a small grey-blue cloud (neutral, not an error).
+        private static readonly Color EmptyRim = new Color32(222, 212, 192, 255);
+        private static readonly Color EmptyFace = new Color32(255, 252, 244, 255);
+        private static readonly Color EmptyDisc = new Color32(241, 235, 222, 255);
+        private static readonly Color EmptyIcon = new Color32(178, 192, 210, 255);
+        private static readonly Color EmptyInk = new Color32(132, 122, 104, 255);
+        public const string EmptyCaption = "Nada aqui";
         private const float EntranceSeconds = .34f;
         private float entranceDelay, entranceTime;
         /// <summary>Warm, friendly tint of a mismatch (never red): shown on the rim while the card shakes.</summary>
@@ -53,15 +63,22 @@ namespace Memora.Gameplay
         private static readonly Vector2 NamePillPosition = new Vector2(0f, -72f);
         private const float NamePillHeight = 42f, NameMaxSize = 24f, NameMinSize = 16f;
         private TMP_Text nameLabel;
-        private bool Illustrated => !IsSpecial && model != null && model.Data.IllustratedFace;
+        private bool Illustrated => !IsExtra && model != null && model.Data.IllustratedFace;
         public int Index { get; private set; }
         /// <summary>Flipping or still being dealt: clicks wait, so a card is never picked while it is tiny.</summary>
         public bool IsAnimating => flipTime > 0f || entranceTime > 0f;
-        public bool IsSpecial => special != SpecialCardType.None;
+        /// <summary>Behaviour of the bound card (set by Bind/BindEmpty/BindSpecial, never inferred from its image).</summary>
+        public MemoryCardKind Kind => kind;
+        public bool IsSpecial => kind == MemoryCardKind.Special;
+        public bool IsEmpty => kind == MemoryCardKind.Empty;
+        /// <summary>Empty or special: a card without a pair and without a CardModel.</summary>
+        private bool IsExtra => kind != MemoryCardKind.Normal;
         public SpecialCardType Special => special;
-        /// <summary>Face currently requested (normal card: MemorySession state; special card: revealed).</summary>
-        public bool IsFaceUp => IsSpecial ? specialFaceUp : model != null && model.IsFaceUp;
-        private bool IsMatched => !IsSpecial && model != null && model.IsMatched;
+        /// <summary>Face currently requested (normal card: MemorySession state; empty/special card: revealed).</summary>
+        public bool IsFaceUp => IsExtra ? extraFaceUp : model != null && model.IsFaceUp;
+        private bool IsMatched => !IsExtra && model != null && model.IsMatched;
+        /// <summary>The current name shown on the face (normal card name, empty caption or effect title).</summary>
+        public string FaceText => IsSpecial ? SpecialCardPresentation.Title(special) : IsEmpty ? EmptyCaption : model != null ? model.Data.DisplayName : string.Empty;
         public event Action<int> Clicked;
 
         private void Awake()
@@ -90,7 +107,7 @@ namespace Memora.Gameplay
                 if (emblem != null) backEmblem.rectTransform.sizeDelta = new Vector2(backEmblem.rectTransform.sizeDelta.x,
                     backEmblem.rectTransform.sizeDelta.x * emblem.rect.height / emblem.rect.width);
             }
-            if (inner != null && (model != null || IsSpecial)) Paint();
+            if (inner != null && (model != null || IsExtra)) Paint();
         }
 
         public float FlipSeconds => flipDuration;
@@ -108,16 +125,24 @@ namespace Memora.Gameplay
         {
             if (type == SpecialCardType.None) throw new ArgumentException("A special card needs an effect.", nameof(type));
             Unbind();
+            kind = MemoryCardKind.Special;
             special = type;
-            specialFaceUp = false;
             ResetState(index, owner, false);
         }
 
-        /// <summary>Flips a special card face up once; returns false if it was already revealed.</summary>
-        public bool RevealSpecial()
+        /// <summary>Binds an empty card: same back as the others, no pair, no effect.</summary>
+        public void BindEmpty(int index, GameManager owner)
         {
-            if (!IsSpecial || specialFaceUp) return false;
-            specialFaceUp = true;
+            Unbind();
+            kind = MemoryCardKind.Empty;
+            ResetState(index, owner, false);
+        }
+
+        /// <summary>Flips an empty or special card face up once; returns false if it was already revealed.</summary>
+        public bool RevealExtra()
+        {
+            if (!IsExtra || extraFaceUp) return false;
+            extraFaceUp = true;
             flipTime = flipDuration;
             button.interactable = false;
             return true;
@@ -127,8 +152,9 @@ namespace Memora.Gameplay
         {
             if (model != null) model.Changed -= Changed;
             model = null;
+            kind = MemoryCardKind.Normal;
             special = SpecialCardType.None;
-            specialFaceUp = specialCelebrated = false;
+            extraFaceUp = specialCelebrated = false;
         }
 
         private void ResetState(int index, GameManager owner, bool faceUp)
@@ -144,6 +170,23 @@ namespace Memora.Gameplay
             badge.gameObject.SetActive(false);
             glow.color = new Color(1f, .86f, .32f, 0f);
             Paint();
+        }
+
+        /// <summary>
+        /// The card now lives at another grid slot (shuffle). Its binding, face and state are untouched; only the
+        /// slot it reports on click changes.
+        /// </summary>
+        public void SetIndex(int index) => Index = index;
+
+        /// <summary>
+        /// Soft highlight of a card taking part in a shuffle (0 = off). Matched cards and revealed special cards keep
+        /// their own glow, so they never take part.
+        /// </summary>
+        public void SetShuffleGlow(float strength)
+        {
+            if (glow == null || wasMatched || specialCelebrated) return;
+            Color accent = SpecialCardPresentation.Accent(SpecialCardType.Shuffle);
+            glow.color = new Color(accent.r, accent.g, accent.b, Mathf.Clamp01(strength) * .6f);
         }
 
         /// <summary>Called by the challenge for both cards of a mismatch: a short, soft shake once they are visible.</summary>
@@ -168,7 +211,7 @@ namespace Memora.Gameplay
 
         private void Update()
         {
-            if (game == null || !game.IsPlaying || (model == null && !IsSpecial)) return;
+            if (game == null || !game.IsPlaying || (model == null && !IsExtra)) return;
             float dt = Time.unscaledDeltaTime;
             bool canHover = button.interactable && !IsFaceUp && !IsAnimating;
             float target = pressed && canHover ? .95f : hovered && canHover ? 1.05f : 1f;
@@ -197,7 +240,7 @@ namespace Memora.Gameplay
                 x = Mathf.Max(.03f, Mathf.Abs(Mathf.Cos(UIMotion.EaseInOutSine(progress) * Mathf.PI)));
                 scale *= 1f + UIMotion.Bump(progress) * .07f;
                 if (progress >= .5f && displayedFace != IsFaceUp) { displayedFace = IsFaceUp; Paint(); }
-                if (flipTime <= 0f && IsSpecial && specialFaceUp && !specialCelebrated) CelebrateSpecial();
+                if (flipTime <= 0f && IsSpecial && extraFaceUp && !specialCelebrated) CelebrateSpecial();
             }
             visual.localScale = new Vector3(x * scale, scale, 1f);
 
@@ -231,10 +274,12 @@ namespace Memora.Gameplay
                 glow.color = glowColor;
                 if (specialIcon != null)
                 {
-                    float nudge = special == SpecialCardType.SkipTurn ? 0f : Mathf.Sin(Time.unscaledTime * 5f) * 5f;
+                    bool slides = special == SpecialCardType.BackOneHouse || special == SpecialCardType.ForwardOneHouse;
+                    float nudge = slides ? Mathf.Sin(Time.unscaledTime * 5f) * 5f : 0f;
                     specialIcon.rectTransform.anchoredPosition = new Vector2(special == SpecialCardType.BackOneHouse ? -nudge : nudge, 0f);
                     specialIcon.rectTransform.localEulerAngles = special == SpecialCardType.SkipTurn
-                        ? new Vector3(0f, 0f, -Mathf.Repeat(Time.unscaledTime * 120f, 360f)) : Vector3.zero;
+                        ? new Vector3(0f, 0f, -Mathf.Repeat(Time.unscaledTime * 120f, 360f))
+                        : special == SpecialCardType.Shuffle ? new Vector3(0f, 0f, Mathf.Sin(Time.unscaledTime * 7f) * 12f) : Vector3.zero;
                 }
             }
         }
@@ -256,7 +301,7 @@ namespace Memora.Gameplay
             Color accent = SpecialCardPresentation.Accent(special);
             glow.color = new Color(accent.r, accent.g, accent.b, 0f);
             UIEffects.LandingRing((RectTransform)transform, Vector2.zero, visual.sizeDelta.x * 1.7f, new Color(accent.r, accent.g, accent.b, .9f));
-            if (special == SpecialCardType.ForwardOneHouse)
+            if (special == SpecialCardType.ForwardOneHouse || special == SpecialCardType.Shuffle)
                 UIEffects.Sparkles((RectTransform)transform, new Vector2(0f, 30f), theme != null ? theme.starSmall : null, 6, 26f, 110f);
         }
 
@@ -383,13 +428,18 @@ namespace Memora.Gameplay
         {
             bool face = displayedFace;
             bool specialFace = face && IsSpecial;
+            bool emptyFace = face && IsEmpty;
             bool illustrated = Illustrated;
-            symbol.gameObject.SetActive(face && !IsSpecial);
-            if (!IsSpecial) symbol.sprite = model.Data.Image;
+            symbol.gameObject.SetActive(face && !IsExtra);
+            if (!IsExtra) symbol.sprite = model.Data.Image;
             // Illustration on top, ending 9 units above the name pill (pill spans y -93..-51; sheet top is 96).
             symbol.rectTransform.anchoredPosition = new Vector2(0f, 25f);
             symbol.rectTransform.sizeDelta = illustrated ? new Vector2(158f, 134f) : new Vector2(130f, 134f);
-            specialDisc.gameObject.SetActive(specialFace);
+            specialDisc.gameObject.SetActive(specialFace || emptyFace);
+            // The empty card's disc is a little smaller and quieter than a special card's.
+            specialDisc.rectTransform.sizeDelta = emptyFace ? new Vector2(92f, 92f) : new Vector2(112f, 112f);
+            // (The cloud is 2:1 and keeps its aspect, so it shows as a small 70x35 puff.)
+            specialIcon.rectTransform.sizeDelta = emptyFace ? new Vector2(70f, 70f) : new Vector2(78f, 78f);
             backArt.SetActive(!face);
             bool emblemBack = backEmblem != null && backEmblem.sprite != null;
             namePill.gameObject.SetActive(face);
@@ -410,6 +460,20 @@ namespace Memora.Gameplay
                 specialIcon.rectTransform.localEulerAngles = Vector3.zero;
                 namePill.color = Color.white;
             }
+            else if (emptyFace)
+            {
+                // Empty face: the game's frame in a soft sand tone, a very light cream sheet, a small grey-blue cloud
+                // and a quiet "Nada aqui". Calm and clearly "nothing here", never transparent or alarming.
+                surface.color = EmptyRim;
+                inner.color = EmptyFace;
+                specialDisc.color = EmptyDisc;
+                specialIcon.sprite = ProceduralSprites.Cloud;
+                specialIcon.color = EmptyIcon;
+                specialIcon.rectTransform.localScale = Vector3.one;
+                specialIcon.rectTransform.anchoredPosition = Vector2.zero;
+                specialIcon.rectTransform.localEulerAngles = Vector3.zero;
+                namePill.color = EmptyDisc;
+            }
             else if (face && illustrated)
             {
                 // Educational face: blue frame, cream sheet, white name pill; all turn green once the pair is found.
@@ -422,7 +486,7 @@ namespace Memora.Gameplay
                 // Back: light-blue rim around the icon-style art; face: white rim (green when matched).
                 surface.color = IsMatched ? success : face ? Color.white : emblemBack ? BackRim : Color.white;
                 inner.color = face ? (IsMatched ? Color.Lerp(front, success, .12f) : front) : emblemBack ? BackBlue : back;
-                string association = IsSpecial ? string.Empty : model.Data.AssociationId;
+                string association = IsExtra ? string.Empty : model.Data.AssociationId;
                 Color character = PlayerCharacters.IsValid(association) ? PlayerCharacters.Color(association) : back;
                 namePill.color = Color.Lerp(character, Color.white, .72f);
             }
@@ -431,7 +495,7 @@ namespace Memora.Gameplay
             namePill.rectTransform.sizeDelta = new Vector2(specialFace ? 172f : 164f, NamePillHeight);
 
             // Card name: its own label inside the pill (dark, bold, one line), above the pill and below nothing.
-            bool showName = face && !IsSpecial;
+            bool showName = face && !IsExtra;
             nameLabel.gameObject.SetActive(showName);
             if (showName)
             {
@@ -440,12 +504,13 @@ namespace Memora.Gameplay
                 nameLabel.color = illustrated ? EducationalInk : ink;
             }
 
-            // The shared caption only ever uses the title font: the back's "?" (when there is no emblem) and the
-            // special card's title. It never switches fonts, so its material always matches its glyph atlas.
-            bool showCaption = specialFace || (!face && !emblemBack);
+            // The shared caption only ever uses the title font: the back's "?" (when there is no emblem), the
+            // special card's title and the empty card's "Nada aqui". It never switches fonts, so its material always
+            // matches its glyph atlas.
+            bool showCaption = specialFace || emptyFace || (!face && !emblemBack);
             caption.gameObject.SetActive(showCaption);
-            if (!showCaption) { button.interactable = IsSpecial ? !specialFaceUp : !model.IsMatched; return; }
-            caption.text = face ? SpecialCardPresentation.Title(special) : "?";
+            if (!showCaption) { button.interactable = IsExtra ? !extraFaceUp : !model.IsMatched; return; }
+            caption.text = face ? FaceText : "?";
             TMP_FontAsset font = titleFont ?? bodyFont;
             if (font != null && caption.font != font) { caption.font = font; caption.fontSharedMaterial = font.material; }
             caption.enableAutoSizing = true;
@@ -454,10 +519,11 @@ namespace Memora.Gameplay
             caption.fontSizeMin = face ? 15f : 70f;
             caption.rectTransform.anchoredPosition = face ? NamePillPosition : new Vector2(0f, 2f);
             caption.rectTransform.sizeDelta = face ? new Vector2(156f, 38f) : new Vector2(150f, 120f);
-            caption.color = face ? (Color)Color.Lerp(SpecialCardPresentation.Accent(special), Color.black, .35f) : Color.white;
+            caption.color = emptyFace ? EmptyInk
+                : face ? (Color)Color.Lerp(SpecialCardPresentation.Accent(special), Color.black, .35f) : Color.white;
             caption.outlineWidth = face ? 0f : .22f;
             caption.outlineColor = new Color32(20, 45, 110, 255);
-            button.interactable = IsSpecial ? !specialFaceUp : !model.IsMatched;
+            button.interactable = IsExtra ? !extraFaceUp : !model.IsMatched;
         }
 
         private void OnDestroy() { if (model != null) model.Changed -= Changed; }

@@ -82,9 +82,11 @@ namespace Memora.Views
             confirmationTitle.text = title;
             confirmationMessage.text = message;
             confirmationAcceptLabel.text = accept;
-            Memora.UI.MemoraPanelStyle.PlaceSparkles(confirmationTitle);
             if (confirmationModal != null) confirmationModal.Show();
             else confirmationPanel.SetActive(true);
+            // Measured once the panel is active: a closed (inactive) panel cannot measure its title, which let the
+            // header sparkles land on the letters of "Começar de novo?".
+            Memora.UI.MemoraPanelStyle.PlaceSparkles(confirmationTitle);
             Select(cancelButton);
         }
 

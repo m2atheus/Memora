@@ -74,6 +74,29 @@ namespace Memora.Levels.Memory
             }
         }
 
+        /// <summary>A single card is face up, waiting for its partner.</summary>
+        public bool HasPendingSelection => first != null && second == null;
+
+        /// <summary>
+        /// Turns the waiting single card face down again (no attempt is recorded). Used before the cards are
+        /// rearranged, so nothing waits for a comparison with a card that moved.
+        /// </summary>
+        public bool TryCancelSelection()
+        {
+            if (isProcessing || !HasPendingSelection) return false;
+            isProcessing = true;
+            try
+            {
+                first.Hide();
+                first = null;
+                return true;
+            }
+            finally
+            {
+                isProcessing = false;
+            }
+        }
+
         public bool TryHideMismatch()
         {
             if (isProcessing || !HasPendingMismatch)
