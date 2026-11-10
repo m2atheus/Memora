@@ -82,6 +82,41 @@ namespace Memora.Gameplay
             return new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - d));
         });
 
+        private static Sprite forward, passTurn;
+
+        /// <summary>Rounded white arrow pointing right (mirror it with a negative X scale to point left).</summary>
+        public static Sprite ForwardArrow => forward != null ? forward : forward = Create("ForwardArrow", 64, 64, new Vector2(.5f, .5f), (p, w, h) =>
+        {
+            float shaft = SegmentDistance(p, new Vector2(12f, 32f), new Vector2(36f, 32f)) - 6.5f;
+            float head = TriangleDistance(p, new[] { new Vector2(30f, 52f), new Vector2(54f, 32f), new Vector2(30f, 12f) }) - 3f;
+            return new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - Mathf.Min(shaft, head)));
+        });
+
+        /// <summary>White circular arrow (clockwise): "the turn goes round to the next player".</summary>
+        public static Sprite PassTurnArrow => passTurn != null ? passTurn : passTurn = Create("PassTurnArrow", 64, 64, new Vector2(.5f, .5f), (p, w, h) =>
+        {
+            Vector2 center = new Vector2(32f, 31f);
+            const float radius = 19f, gapStart = 18f, gapEnd = 84f;
+            Vector2 offset = p - center;
+            float angle = Mathf.Atan2(offset.y, offset.x) * Mathf.Rad2Deg;
+            if (angle < 0f) angle += 360f;
+            float ring = Mathf.Abs(offset.magnitude - radius) - 5f;
+            // Outside the gap the ring is solid; inside it, the distance to the nearest arc end keeps round caps.
+            if (angle > gapStart && angle < gapEnd)
+            {
+                Vector2 a = center + radius * new Vector2(Mathf.Cos(gapStart * Mathf.Deg2Rad), Mathf.Sin(gapStart * Mathf.Deg2Rad));
+                ring = Vector2.Distance(p, a) - 5f;
+            }
+            // Arrow head at the arc end (gapEnd), pointing clockwise.
+            float end = gapEnd * Mathf.Deg2Rad;
+            Vector2 radial = new Vector2(Mathf.Cos(end), Mathf.Sin(end));
+            Vector2 tangent = new Vector2(radial.y, -radial.x);
+            Vector2 tip = center + radial * radius + tangent * 13f;
+            Vector2 baseCenter = center + radial * radius - tangent * 3f;
+            float head = TriangleDistance(p, new[] { tip, baseCenter + radial * 12f, baseCenter - radial * 12f }) - 1.5f;
+            return new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - Mathf.Min(ring, head)));
+        });
+
         /// <summary>Solid anti-aliased white circle.</summary>
         public static Sprite Circle => circle != null ? circle : circle = Create("Circle", 64, 64, new Vector2(.5f, .5f), (p, w, h) =>
             new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - (Vector2.Distance(p, new Vector2(32f, 32f)) - 30f))));

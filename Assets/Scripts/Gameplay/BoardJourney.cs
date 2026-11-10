@@ -26,8 +26,15 @@ namespace Memora.Gameplay
         }
         public float Progress => houses.Length == 0 ? 0f : (float)StepsTaken / ((HouseCount - 1) * houses.Length);
 
-        /// <summary>Difficulty depends only on the given player's own house: 1-5 initial, 6-10 intermediate, 11-15 advanced.</summary>
-        public static int PairCountFor(int house) => house <= 5 ? 2 : house <= 10 ? 3 : 4;
+        /// <summary>
+        /// Difficulty depends only on the given player's own house: 1-5 initial (4 pairs), 6-10 intermediate (6 pairs),
+        /// 11-15 advanced (8 pairs). Always two copies of each pair, so a challenge shows twice as many cards.
+        /// </summary>
+        public static int PairCountFor(int house) => house <= 5 ? 4 : house <= 10 ? 6 : 8;
+        /// <summary>Last house of the first phase (introductory tier), whose challenges use the educational cards.</summary>
+        public const int FirstPhaseLastHouse = 5;
+        /// <summary>Largest challenge of the board (advanced tier), used to size the card grid once.</summary>
+        public static int MaxPairCount => PairCountFor(HouseCount);
 
         public void Configure(int playerCount)
         {
@@ -59,5 +66,15 @@ namespace Memora.Gameplay
             houses[player]++;
             return true;
         }
+
+        /// <summary>Moves one player back a single house (special card). Never goes below house 1.</summary>
+        public bool TryRetreat(int player)
+        {
+            if (player < 0 || player >= houses.Length || houses[player] <= 1) return false;
+            houses[player]--;
+            return true;
+        }
+
+        public int UnfinishedCount => houses.Length - FinishedCount;
     }
 }

@@ -15,6 +15,8 @@ namespace Memora.Core
         [SerializeField] private List<PlayerData> initialPlayers = new List<PlayerData>();
         [SerializeField] private List<LevelDefinition> levelSequence = new List<LevelDefinition>();
         [SerializeField] private BoardData boardData;
+        [Tooltip("Sorteio das cartas especiais (casas, quantidade e probabilidades).")]
+        [SerializeField] private SpecialCardSettings specialCards = new SpecialCardSettings();
         private bool isChangingFlow;
         private bool isRosterPreparation;
         private bool isSessionConfigured;
@@ -28,6 +30,13 @@ namespace Memora.Core
         private TurnController turns;
         /// <summary>Individual turns over the roster order (PlayerManager) and each player's house (Journey).</summary>
         public TurnController Turns => turns ??= new TurnController(Players, Journey);
+        /// <summary>Special cards of the current match: drawn once per new match, restored on continue.</summary>
+        public SpecialCardPlan SpecialCards { get; } = new SpecialCardPlan();
+        public SpecialCardSettings SpecialCardSettings => specialCards ??= new SpecialCardSettings();
+        /// <summary>The special card to hide in the running challenge (None for a normal challenge).</summary>
+        public SpecialCardType PendingSpecialCard
+            => Turns.Phase == TurnPhase.Challenge && SpecialCards.TryGetPending(Turns.ChallengeHouse, Turns.CanSkipTurn, out SpecialCardType type)
+                ? type : SpecialCardType.None;
         public bool IsPlaying => StateMachine.CurrentState == GameState.Playing;
         public int SessionVersion { get; private set; }
         public IReadOnlyList<LevelDefinition> ConfiguredLevels => levelSequence.AsReadOnly();
@@ -89,6 +98,8 @@ namespace Memora.Core
                 Scores.AddPoints(score);
                 Journey.Configure(roster.Count);
                 Turns.Reset();
+                // A different distribution for every new match; a continued match replaces it with the saved one.
+                SpecialCards.Generate(SpecialCardSettings, roster.Count == 1, new System.Random(System.Guid.NewGuid().GetHashCode()));
                 if (boardData != null)
                     Board.Configure(boardData.Tiles);
                 else
@@ -136,22 +147,48 @@ namespace Memora.Core
 
         private bool CommitTurnAdvance()
         {
-            int points = Turns.ActivePairCount * 10;
+            // Points follow the pairs actually solved, even if a special card moved the piece meanwhile.
+            int points = Turns.ChallengePairCount * 10;
             if (!Turns.TryCommitAdvance()) return false;
             Scores.AddPoints(points);
             return true;
         }
 
+        /// <summary>
+        /// Activates the running challenge's special card exactly once: the effect is applied to the active player
+        /// and the card is consumed for everyone in the same call. When the effect makes the whole team arrive, the
+        /// caller finishes the match after the movement animation (as with a normal arrival).
+        /// </summary>
+        public bool TryActivateSpecialCard(out SpecialCardOutcome outcome)
+        {
+            outcome = default;
+            if (isChangingFlow || !IsPlaying || Turns.Phase != TurnPhase.Challenge) return false;
+            int house = Turns.ChallengeHouse;
+            if (!SpecialCards.TryGetPending(house, Turns.CanSkipTurn, out SpecialCardType type)) return false;
+            if (!Turns.TryApplySpecialCard(type, out outcome)) return false;
+            SpecialCards.TryConsume(house);
+            return true;
+        }
+
         /// <summary>Restores individual houses and the active player of a board checkpoint.</summary>
         public bool TryRestoreBoard(IReadOnlyList<int> houses, int activePlayer, out string error)
+            => TryRestoreBoard(houses, activePlayer, null, out error);
+
+        /// <summary>
+        /// Same, plus the saved special cards. <paramref name="specialCards"/> null means the save predates special
+        /// cards: the distribution drawn when the session was configured is kept and saved with the next checkpoint.
+        /// </summary>
+        public bool TryRestoreBoard(IReadOnlyList<int> houses, int activePlayer, IReadOnlyList<SpecialCardEvent> specialCards, out string error)
         {
             error = "O progresso salvo do tabuleiro não corresponde à equipe.";
             if (houses == null || houses.Count != Players.Players.Count || activePlayer < 0 || activePlayer >= Players.Players.Count) return false;
             foreach (int house in houses)
                 if (house < 1 || house > BoardJourney.HouseCount) return false;
+            if (specialCards != null && !SpecialCardPlan.IsValid(specialCards)) return false;
             Journey.Restore(houses);
             Players.TrySetTurn(activePlayer);
             Turns.Reset();
+            if (specialCards != null) SpecialCards.TryRestore(specialCards);
             error = string.Empty;
             return true;
         }

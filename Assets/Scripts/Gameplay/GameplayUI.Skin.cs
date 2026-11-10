@@ -8,15 +8,26 @@ using UnityEngine.UI;
 namespace Memora.Gameplay
 {
     /// <summary>
-    /// One-time restyle of the existing BoardGameplay hierarchy: floating HUD chips, a single pause button above
-    /// the challenge dim, illustrated modal panels, a player-coloured challenge header and a feedback pill.
-    /// Existing objects, names and serialized references are kept; only presentation changes.
+    /// One-time restyle of the existing BoardGameplay hierarchy: a single integrated HUD bar (player | house | team)
+    /// plus one pause button, illustrated modal panels, a large challenge panel sized around its card grid, a
+    /// compact player-coloured header and a feedback strip. Existing objects, names and serialized references are
+    /// kept; only presentation changes. All sizes live in the 1760x960 content space (see ChallengePanelLayout).
     /// </summary>
     public sealed partial class GameplayUI
     {
-        // Layout in the 1760x960 content space (1:1 with the 1920x1080 reference).
-        private static readonly Vector2 ChallengePanelPosition = new Vector2(0f, -32f);
-        private static readonly Vector2 ChallengePanelSize = new Vector2(1180f, 760f);
+        private static readonly Vector2 ChallengePanelPosition = new Vector2(0f, ChallengePanelLayout.RestingY);
+        // HUD row: one bar with three segments and the pause button, all the same height.
+        private const float HudBarWidth = 1440f, HudPauseWidth = 172f, HudSpacing = 14f, HudPadding = 6f;
+        private const float PlayerSegmentWidth = 520f, HouseSegmentWidth = 450f, DividerWidth = 2f;
+        private const float TeamSegmentWidth = HudBarWidth - 2f * HudPadding - PlayerSegmentWidth - HouseSegmentWidth - 2f * DividerWidth;
+        /// <summary>Opacity of the HUD info bar while a challenge has the focus (the pause button stays opaque).</summary>
+        private const float HudDimmedAlpha = .6f;
+        private RectTransform challengePanel, challengeBody, challengeGrid;
+        private float pairRowY, pairRight;
+        private CanvasGroup hudInfo;
+        private Image playerSegment, turnPill, houseStar;
+        private Coroutine hudFade;
+        private int shownPairs = -1, pairTotal = 1;
         private static readonly Vector2 PauseCardSize = new Vector2(680f, 540f);
         private const float PauseHeader = 112f;
         private Image pausePortrait;
@@ -29,7 +40,7 @@ namespace Memora.Gameplay
         private RectTransform playerChip, houseBadge, teamChip, progressFillRect, completionPanel;
         private Image playerAccent, challengeFrame, ribbon, ribbonPortrait, feedbackPill, hintPill, bannerFrame;
         private Image[] pairDots, teamPortraits, teamStars;
-        private TMP_Text statusLabel, houseNumber, houseRemaining, pairLabel, pauseStatusLabel;
+        private TMP_Text statusLabel, pairLabel, pauseStatusLabel;
         private Vector2 hintBasePosition, bannerBasePosition;
         private Sprite rounded;
         private TMP_FontAsset titleFont, bodyFont;
@@ -76,66 +87,146 @@ namespace Memora.Gameplay
             layer.gameObject.AddComponent<FollowRect>().Follow(content);
             layer.SetSiblingIndex(challengeOverlay.transform.GetSiblingIndex() + 1);
             hud.SetParent(layer, false);
-            if (hudImage != null) hudImage.color = Color.clear;
+            // The row is glued to the top edge of the content and stretches across it; a layout group centres
+            // the bar and the pause button, so nothing depends on hand-placed x coordinates.
+            hud.anchorMin = new Vector2(0f, 1f); hud.anchorMax = new Vector2(1f, 1f); hud.pivot = new Vector2(.5f, 1f);
+            hud.anchoredPosition = new Vector2(0f, -ChallengePanelLayout.HudTop);
+            hud.sizeDelta = new Vector2(0f, ChallengePanelLayout.HudHeight);
+            if (hudImage != null) { hudImage.color = Color.clear; hudImage.raycastTarget = false; }
 
-            // Player chip: portrait badge in the player's colour, "Vez de", name and the round status.
-            Image chip = Chip("PlayerChip", hud, new Vector2(-605f, 0f), new Vector2(480f, 92f));
-            playerChip = chip.rectTransform;
-            playerAccent = Panel("PortraitBadge", playerChip, new Vector2(-180f, 0f), new Vector2(92f, 82f), new Color(.08f, .44f, .92f));
-            Place(activePortrait.rectTransform, playerChip, new Vector2(-180f, 8f), new Vector2(66f, 100f));
+            // One bar, three segments: the player (strongest, tinted in their colour), the house, the team.
+            Image bar = Panel("InfoBar", hud, Vector2.zero, new Vector2(HudBarWidth, ChallengePanelLayout.HudHeight), Pick(t => t.chipBody, new Color(1f, 1f, 1f, .95f)));
+            AddShadow(bar, new Vector2(0f, -5f), .22f);
+            Fixed(bar.gameObject, HudBarWidth, ChallengePanelLayout.HudHeight);
+            hudInfo = bar.gameObject.AddComponent<CanvasGroup>();
+            hudInfo.interactable = hudInfo.blocksRaycasts = false;
+            var row = bar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            row.padding = new RectOffset((int)HudPadding, (int)HudPadding, (int)HudPadding, (int)HudPadding);
+            row.childAlignment = TextAnchor.MiddleLeft;
+            row.childControlWidth = row.childControlHeight = true;
+            row.childForceExpandWidth = row.childForceExpandHeight = false;
+            float inner = ChallengePanelLayout.HudHeight - 2f * HudPadding;
+
+            // Player: portrait in a colour badge, a "Sua vez" tag and the name, the largest text of the HUD.
+            playerSegment = Panel("PlayerSegment", bar.transform, Vector2.zero, new Vector2(PlayerSegmentWidth, inner), new Color(.9f, .95f, 1f));
+            Fixed(playerSegment.gameObject, PlayerSegmentWidth, inner);
+            playerChip = playerSegment.rectTransform;
+            float left = -PlayerSegmentWidth * .5f;
+            playerAccent = Picture("PortraitBadge", playerChip, ProceduralSprites.Circle, new Vector2(left + 46f, 0f), new Vector2(62f, 62f));
+            playerAccent.color = new Color(.08f, .44f, .92f);
+            Place(activePortrait.rectTransform, playerChip, new Vector2(left + 46f, 3f), new Vector2(46f, 68f));
             activePortrait.preserveAspect = true;
+            turnPill = Panel("TurnPill", playerChip, new Vector2(left + 146f, 16f), new Vector2(112f, 26f), new Color(.08f, .44f, .92f));
             if (activeHeading != null)
             {
-                Place(activeHeading.rectTransform, playerChip, new Vector2(42f, 27f), new Vector2(300f, 24f));
-                Style(activeHeading, bodyFont, 19f, MutedInk, TextAlignmentOptions.MidlineLeft);
+                Place(activeHeading.rectTransform, turnPill.rectTransform, new Vector2(0f, 1f), new Vector2(104f, 24f));
+                Style(activeHeading, titleFont, 18f, Color.white, TextAlignmentOptions.Center);
+                activeHeading.fontSizeMin = 14f;
             }
-            Place(activePlayerLabel.rectTransform, playerChip, new Vector2(42f, 1f), new Vector2(300f, 40f));
-            Style(activePlayerLabel, titleFont, 33f, Ink, TextAlignmentOptions.MidlineLeft);
-            statusLabel = Label("RoundStatus", playerChip, new Vector2(42f, -28f), new Vector2(300f, 24f), 18f, bodyFont, Pick(t => t.frameDeep, new Color32(29, 78, 158, 255)), TextAlignmentOptions.MidlineLeft);
+            Place(activePlayerLabel.rectTransform, playerChip, new Vector2(left + 90f + 200f, -12f), new Vector2(400f, 42f));
+            Style(activePlayerLabel, titleFont, 36f, Ink, TextAlignmentOptions.MidlineLeft);
+            activePlayerLabel.fontSizeMin = 26f;
+            // The round status keeps its API (RoundStatusText) but no longer crowds the HUD: the board hint tells it.
+            statusLabel = Label("RoundStatus", playerChip, Vector2.zero, new Vector2(10f, 10f), 18f, bodyFont, Ink, TextAlignmentOptions.Center);
             statusLabel.text = string.Empty;
+            statusLabel.gameObject.SetActive(false);
+            Divider(bar.transform, inner);
 
-            // House chip: big number badge plus distance to the arrival.
-            Image houseChip = Chip("HouseChip", hud, new Vector2(-135f, 0f), new Vector2(300f, 92f));
-            Image badgeRim = Picture("HouseBadge", houseChip.rectTransform, ProceduralSprites.Circle, new Vector2(-88f, 0f), new Vector2(84f, 84f));
-            badgeRim.color = new Color32(224, 160, 31, 255);
-            houseBadge = badgeRim.rectTransform;
-            Image badge = Picture("Fill", houseBadge, ProceduralSprites.Circle, Vector2.zero, new Vector2(74f, 74f));
-            badge.color = Gold;
-            Place(houseLabel.rectTransform, houseBadge, new Vector2(0f, 2f), new Vector2(70f, 56f));
-            Style(houseLabel, titleFont, 40f, Ink, TextAlignmentOptions.Center);
-            houseNumber = Label("HouseOf", houseChip.rectTransform, new Vector2(48f, 22f), new Vector2(180f, 28f), 20f, bodyFont, MutedInk, TextAlignmentOptions.MidlineLeft);
-            houseRemaining = Label("HouseRemaining", houseChip.rectTransform, new Vector2(48f, -12f), new Vector2(180f, 34f), 24f, titleFont, Ink, TextAlignmentOptions.MidlineLeft);
-
-            // Team chip: arrivals, a rounded progress bar and the team's mini portraits.
-            Image team = Chip("TeamChip", hud, new Vector2(335f, 0f), new Vector2(480f, 92f));
-            teamChip = team.rectTransform;
-            Place(progressLabel.rectTransform, teamChip, new Vector2(-92f, 20f), new Vector2(260f, 30f));
-            Style(progressLabel, bodyFont, 21f, Ink, TextAlignmentOptions.MidlineLeft);
+            // House: "Casa 3 / 15" and the player's own progress towards the arrival star.
+            Image house = Panel("HouseSegment", bar.transform, Vector2.zero, new Vector2(HouseSegmentWidth, inner), Color.clear);
+            Fixed(house.gameObject, HouseSegmentWidth, inner);
+            Place(houseLabel.rectTransform, house.rectTransform, new Vector2(0f, 12f), new Vector2(HouseSegmentWidth - 40f, 38f));
+            Style(houseLabel, titleFont, 32f, Ink, TextAlignmentOptions.Center);
+            houseLabel.richText = true;
+            houseBadge = houseLabel.rectTransform;
             RectTransform track = (RectTransform)progressFill.transform.parent;
-            Place(track, teamChip, new Vector2(-92f, -18f), new Vector2(260f, 18f));
+            Place(track, house.rectTransform, new Vector2(-16f, -20f), new Vector2(330f, 14f));
             if (track.TryGetComponent(out Image trackImage)) { trackImage.sprite = rounded; trackImage.type = Image.Type.Sliced; trackImage.color = new Color32(214, 230, 245, 255); trackImage.pixelsPerUnitMultiplier = 3f; }
             progressFillRect = progressFill.rectTransform;
             progressFillRect.anchorMin = Vector2.zero; progressFillRect.anchorMax = new Vector2(.04f, 1f);
             progressFillRect.offsetMin = progressFillRect.offsetMax = Vector2.zero;
             progressFill.sprite = rounded; progressFill.type = Image.Type.Sliced; progressFill.pixelsPerUnitMultiplier = 3f;
-            progressFill.color = Pick(t => t.success, new Color32(61, 190, 106, 255));
+            progressFill.color = Gold;
+            houseStar = Picture("ArrivalStar", house.rectTransform, theme != null ? theme.starYellow : ProceduralSprites.Circle, new Vector2(170f, -20f), new Vector2(30f, 30f));
+            if (theme == null || theme.starYellow == null) houseStar.color = Gold;
+            Divider(bar.transform, inner);
+
+            // Team: compact "Equipe: 0/2 chegaram" (secondary) and the team's mini portraits.
+            Image team = Panel("TeamSegment", bar.transform, Vector2.zero, new Vector2(TeamSegmentWidth, inner), Color.clear);
+            Fixed(team.gameObject, TeamSegmentWidth, inner);
+            teamChip = team.rectTransform;
+            Place(progressLabel.rectTransform, teamChip, new Vector2(-TeamSegmentWidth * .5f + 20f + 130f, 0f), new Vector2(260f, 40f));
+            Style(progressLabel, bodyFont, 25f, Pick(t => t.frameDeep, new Color32(29, 78, 158, 255)), TextAlignmentOptions.MidlineLeft);
+            progressLabel.fontSizeMin = 20f;
             teamPortraits = new Image[6]; teamStars = new Image[6];
             for (int i = 0; i < teamPortraits.Length; i++)
             {
-                teamPortraits[i] = Picture("TeamPortrait" + i, teamChip, null, new Vector2(80f + i * 28f, -2f), new Vector2(40f, 58f));
-                teamStars[i] = Picture("Arrived", teamPortraits[i].rectTransform, theme != null ? theme.starYellow : ProceduralSprites.Circle, new Vector2(13f, 24f), new Vector2(20f, 20f));
+                teamPortraits[i] = Picture("TeamPortrait" + i, teamChip, null, new Vector2(120f + i * 28f, -2f), new Vector2(38f, 56f));
+                teamStars[i] = Picture("Arrived", teamPortraits[i].rectTransform, theme != null ? theme.starYellow : ProceduralSprites.Circle, new Vector2(13f, 22f), new Vector2(20f, 20f));
             }
 
-            // Single pause button: the main menu's blue pill with a pause glyph, same family as the menu buttons.
+            // Single pause button, same height as the bar: blue, rounded, a clear pause glyph and its word.
             var pauseRect = (RectTransform)pauseButton.transform;
-            Sprite pauseSprite = theme != null ? theme.menuBlue != null ? theme.menuBlue : theme.buttonBlue : null;
-            TMP_Text pauseLabel = UISkin.PillButton(pauseButton, pauseSprite, hud, new Vector2(740f, 0f), 220f, "Pausa", titleFont, 28f, Color.white, Pick(t => t.navyOutline, new Color32(20, 48, 120, 255)));
-            if (pauseSprite == null) pauseButton.GetComponent<Image>().color = Pick(t => t.frame, new Color32(47, 123, 224, 255));
-            if (pauseLabel != null) Place(pauseLabel.rectTransform, pauseRect, new Vector2(20f, 2f), new Vector2(120f, 40f));
+            pauseRect.SetParent(hud, false);
+            pauseRect.SetAsLastSibling();
+            Fixed(pauseButton.gameObject, HudPauseWidth, ChallengePanelLayout.HudHeight);
+            Image pauseImage = pauseButton.GetComponent<Image>();
+            pauseImage.sprite = rounded; pauseImage.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple; pauseImage.preserveAspect = false;
+            pauseImage.color = Pick(t => t.frame, new Color32(47, 123, 224, 255));
+            AddShadow(pauseImage, new Vector2(0f, -5f), .3f);
+            ColorBlock colors = pauseButton.colors;
+            colors.normalColor = colors.selectedColor = Color.white; colors.highlightedColor = new Color(.9f, .95f, 1f);
+            colors.pressedColor = new Color(.78f, .86f, .97f); colors.fadeDuration = .08f;
+            pauseButton.colors = colors;
+            TMP_Text pauseLabel = pauseButton.GetComponentInChildren<TMP_Text>(true);
+            if (pauseLabel != null)
+            {
+                pauseLabel.text = "Pausa";
+                Place(pauseLabel.rectTransform, pauseRect, new Vector2(18f, 1f), new Vector2(100f, 40f));
+                Style(pauseLabel, titleFont, 28f, Color.white, TextAlignmentOptions.Center);
+                Outline(pauseLabel, Pick(t => t.navyOutline, new Color32(20, 48, 120, 255)), .2f);
+            }
             for (int i = 0; i < 2; i++)
-                Panel("PauseGlyph" + i, pauseRect, new Vector2(-58f + i * 13f, 2f), new Vector2(9f, 24f), Color.white).pixelsPerUnitMultiplier = 8f;
+                Panel("PauseGlyph" + i, pauseRect, new Vector2(-50f + i * 14f, 1f), new Vector2(9f, 26f), Color.white).pixelsPerUnitMultiplier = 8f;
+
+            var hudRow = hud.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hudRow.spacing = HudSpacing;
+            hudRow.childAlignment = TextAnchor.MiddleCenter;
+            hudRow.childControlWidth = hudRow.childControlHeight = true;
+            hudRow.childForceExpandWidth = hudRow.childForceExpandHeight = false;
             // The challenge keeps its old button object (hidden) so nothing else breaks, but only the HUD one is shown.
             challengePauseButton.gameObject.SetActive(false);
+        }
+
+        /// <summary>Fixed size for a child of a layout group (the group never stretches or squeezes it).</summary>
+        private static void Fixed(GameObject target, float width, float height)
+        {
+            LayoutElement element = target.GetComponent<LayoutElement>();
+            if (element == null) element = target.AddComponent<LayoutElement>();
+            element.minWidth = element.preferredWidth = width;
+            element.minHeight = element.preferredHeight = height;
+            element.flexibleWidth = element.flexibleHeight = 0f;
+        }
+
+        private void Divider(Transform bar, float height)
+        {
+            Image line = Panel("Divider", bar, Vector2.zero, new Vector2(DividerWidth, height * .6f), new Color32(205, 222, 242, 255));
+            line.sprite = null; line.type = Image.Type.Simple;
+            Fixed(line.gameObject, DividerWidth, height * .6f);
+        }
+
+        /// <summary>
+        /// While a challenge is open the HUD info steps back (the cards are the focus) but stays readable; the
+        /// pause button keeps full strength. Restored when the board has the focus again.
+        /// </summary>
+        private void SetHudFocus(bool challengeOpen)
+        {
+            if (hudInfo == null) return;
+            float target = challengeOpen ? HudDimmedAlpha : 1f;
+            if (hudFade != null) StopCoroutine(hudFade);
+            if (!isActiveAndEnabled) { hudInfo.alpha = target; return; }
+            float start = hudInfo.alpha;
+            hudFade = StartCoroutine(UIMotion.Tween(.25f, t => hudInfo.alpha = Mathf.Lerp(start, target, UIMotion.EaseOutCubic(t))));
         }
 
         private void BuildHint()
@@ -160,35 +251,85 @@ namespace Memora.Gameplay
 
         private void BuildChallenge(RectTransform content)
         {
-            RectTransform panel = PreparePanel(challengeOverlay, ChallengePanelSize, out challengeFrame);
+            RectTransform panel = PreparePanel(challengeOverlay, ChallengePanelLayout.MinSize, out challengeFrame);
+            challengePanel = panel;
+            challengeBody = (RectTransform)panel.Find("Body");
             challengeModal = Modal(challengeOverlay, panel, content, ChallengePanelPosition);
 
-            ribbon = Panel("TitleRibbon", panel, new Vector2(0f, 312f), new Vector2(660f, 88f), new Color(.08f, .44f, .92f));
-            AddShadow(ribbon, new Vector2(0f, -5f), .25f);
-            Panel("Gloss", ribbon.rectTransform, new Vector2(0f, 18f), new Vector2(630f, 38f), new Color(1f, 1f, 1f, .16f));
-            ribbonPortrait = Picture("Portrait", ribbon.rectTransform, null, new Vector2(-268f, 14f), new Vector2(72f, 104f));
-            Place(challengeTitle.rectTransform, ribbon.rectTransform, new Vector2(40f, 1f), new Vector2(520f, 70f));
-            Style(challengeTitle, titleFont, 40f, Color.white, TextAlignmentOptions.Center);
+            // Compact header, row 1: title ribbon in the player's colour with their portrait.
+            ribbon = Panel("TitleRibbon", panel, Vector2.zero, new Vector2(560f, 72f), new Color(.08f, .44f, .92f));
+            AddShadow(ribbon, new Vector2(0f, -4f), .25f);
+            Panel("Gloss", ribbon.rectTransform, new Vector2(0f, 15f), new Vector2(532f, 30f), new Color(1f, 1f, 1f, .16f));
+            ribbonPortrait = Picture("Portrait", ribbon.rectTransform, null, new Vector2(-236f, 10f), new Vector2(60f, 88f));
+            Place(challengeTitle.rectTransform, ribbon.rectTransform, new Vector2(32f, 1f), new Vector2(450f, 60f));
+            Style(challengeTitle, titleFont, 36f, Color.white, TextAlignmentOptions.Center);
             Outline(challengeTitle, new Color32(20, 45, 80, 255), .24f);
 
-            Place(challengeInstructions.rectTransform, panel, new Vector2(0f, 238f), new Vector2(1040f, 44f));
-            Style(challengeInstructions, bodyFont, 25f, Ink, TextAlignmentOptions.Center);
-
-            pairLabel = Label("PairsLabel", panel, new Vector2(-90f, 198f), new Vector2(120f, 30f), 20f, bodyFont, MutedInk, TextAlignmentOptions.MidlineRight);
+            // Row 2: a short instruction on the left, the pair counter on the right.
+            Style(challengeInstructions, bodyFont, 25f, Ink, TextAlignmentOptions.MidlineLeft);
+            pairLabel = Label("PairsLabel", panel, Vector2.zero, new Vector2(150f, 34f), 24f, titleFont, Ink, TextAlignmentOptions.MidlineRight);
             pairLabel.text = "Pares";
-            pairDots = new Image[4];
-            for (int i = 0; i < pairDots.Length; i++)
-            {
-                pairDots[i] = Picture("PairDot" + i, panel, ProceduralSprites.Circle, new Vector2(i * 36f, 198f), new Vector2(26f, 26f));
-                pairDots[i].color = new Color(.82f, .87f, .93f, 1f);
-            }
+            pairDots = new Image[0];
+            EnsurePairDots(BoardJourney.MaxPairCount);
 
             Transform grid = panel.Find("MemoryCards");
-            if (grid != null) ((RectTransform)grid).anchoredPosition = new Vector2(0f, -52f);
+            if (grid != null) challengeGrid = (RectTransform)grid;
 
-            feedbackPill = Panel("FeedbackPill", panel, new Vector2(0f, -326f), new Vector2(940f, 64f), Pick(t => t.softBlue, new Color(.9f, .95f, 1f)));
-            Place(challengeFeedback.rectTransform, feedbackPill.rectTransform, Vector2.zero, new Vector2(900f, 58f));
-            Style(challengeFeedback, bodyFont, 24f, Ink, TextAlignmentOptions.Center);
+            // Compact feedback strip at the bottom.
+            feedbackPill = Panel("FeedbackPill", panel, Vector2.zero, new Vector2(900f, 52f), Pick(t => t.softBlue, new Color(.9f, .95f, 1f)));
+            Style(challengeFeedback, bodyFont, 23f, Ink, TextAlignmentOptions.Center);
+            FitChallenge(new Vector2(994f, 538f));
+        }
+
+        /// <summary>Right-aligned pair counter of the header row: "Pares 2/4" followed by one dot per pair.</summary>
+        private void LayoutPairRow()
+        {
+            if (pairDots == null) return;
+            const float spacing = 32f;
+            float start = pairRight - (pairTotal - 1) * spacing;
+            for (int i = 0; i < pairDots.Length; i++)
+                pairDots[i].rectTransform.anchoredPosition = new Vector2(start + i * spacing, pairRowY);
+            if (pairLabel != null) pairLabel.rectTransform.anchoredPosition = new Vector2(start - 28f - 75f, pairRowY);
+        }
+
+        private void EnsurePairDots(int count)
+        {
+            if (pairDots == null || pairDots.Length >= count || challengePanel == null) return;
+            int start = pairDots.Length;
+            System.Array.Resize(ref pairDots, count);
+            for (int i = start; i < count; i++)
+            {
+                pairDots[i] = Picture("PairDot" + i, challengePanel, ProceduralSprites.Circle, new Vector2(0f, pairRowY), new Vector2(24f, 24f));
+                pairDots[i].color = new Color(.82f, .87f, .93f, 1f);
+                pairDots[i].gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// Sizes the challenge panel around its card grid (ChallengePanelLayout): 1320-1540 wide and 700-840 tall,
+        /// always under the HUD row and inside the content. Header and feedback keep fixed distances from the
+        /// panel edges; the grid gets everything in between.
+        /// </summary>
+        public void FitChallenge(Vector2 gridSize)
+        {
+            if (challengePanel == null) return;
+            ChallengePanelLayout layout = ChallengePanelLayout.For(gridSize);
+            float width = layout.Size.x, top = layout.Top;
+            challengePanel.sizeDelta = layout.Size;
+            if (challengeBody != null) challengeBody.sizeDelta = layout.Size - new Vector2(20f, 20f);
+            float side = ChallengePanelLayout.SideMargin;
+            ribbon.rectTransform.anchoredPosition = new Vector2(0f, top - 52f);
+            pairRowY = top - 112f;
+            float half = width * .5f - side;
+            Place(challengeInstructions.rectTransform, challengePanel, new Vector2(-width * .5f + side + half * .5f, pairRowY), new Vector2(half, 36f));
+            pairRight = width * .5f - side - 12f;
+            LayoutPairRow();
+            if (challengeGrid != null) challengeGrid.anchoredPosition = layout.GridCenter;
+            float feedbackWidth = Mathf.Min(900f, width - 2f * side - 120f);
+            feedbackPill.rectTransform.anchoredPosition = new Vector2(0f, -top + 38f);
+            feedbackPill.rectTransform.sizeDelta = new Vector2(feedbackWidth, 52f);
+            Place(challengeFeedback.rectTransform, feedbackPill.rectTransform, Vector2.zero, new Vector2(feedbackWidth - 40f, 48f));
+            if (challengeModal != null) challengeModal.SetBasePosition(layout.Center);
         }
 
         /// <summary>
@@ -302,8 +443,9 @@ namespace Memora.Gameplay
         {
             if (teamPortraits == null) return;
             var players = game.Players.Players;
-            float spacing = players.Count > 1 ? Mathf.Min(34f, 150f / (players.Count - 1)) : 0f;
-            float start = 145f - (players.Count - 1) * spacing * .5f;
+            // Mini portraits in the right part of the team segment (label on the left), never past its edge.
+            float spacing = players.Count > 1 ? Mathf.Min(30f, 120f / (players.Count - 1)) : 0f;
+            float start = 140f - (players.Count - 1) * spacing * .5f;
             for (int i = 0; i < teamPortraits.Length; i++)
             {
                 Image portrait = teamPortraits[i];
@@ -345,12 +487,6 @@ namespace Memora.Gameplay
             return modal;
         }
 
-        private Image Chip(string name, RectTransform parent, Vector2 position, Vector2 size)
-        {
-            Image chip = Panel(name, parent, position, size, Pick(t => t.chipBody, new Color(1f, 1f, 1f, .95f)));
-            AddShadow(chip, new Vector2(0f, -5f), .22f);
-            return chip;
-        }
 
         private Image Panel(string name, Transform parent, Vector2 position, Vector2 size, Color color)
         {

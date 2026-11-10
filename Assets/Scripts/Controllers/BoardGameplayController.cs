@@ -17,6 +17,8 @@ namespace Memora.Controllers
         private const float FirstRoundDelay = 1f;
         private const float NextRoundDelay = .25f;
         private const float TurnBannerSeconds = 1.6f;
+        /// <summary>Time to read a special card's message before its effect plays out.</summary>
+        private const float SpecialMessageSeconds = 1.9f;
         [SerializeField] private BoardPathView boardView;
         [SerializeField] private MemoryChallenge challenge;
         [SerializeField] private GameplayUI ui;
@@ -36,6 +38,7 @@ namespace Memora.Controllers
             challenge.Completed += OnChallengeCompleted;
             challenge.FeedbackChanged += ui.SetChallengeFeedback;
             challenge.PairProgress += ui.SetPairProgress;
+            challenge.SpecialRevealedEvent += OnSpecialRevealed;
         }
         private void OnDisable()
         {
@@ -47,6 +50,7 @@ namespace Memora.Controllers
             challenge.Completed -= OnChallengeCompleted;
             challenge.FeedbackChanged -= ui.SetChallengeFeedback;
             challenge.PairProgress -= ui.SetPairProgress;
+            challenge.SpecialRevealedEvent -= OnSpecialRevealed;
         }
         public void Initialize(MenuSession source)
         {
@@ -99,12 +103,102 @@ namespace Memora.Controllers
             ui.SetBoardHint(game.Turns.IsSolo ? "Seu desafio está pronto!" : $"Vez de {game.Turns.ActivePlayer.DisplayName}. A equipe pode ajudar!");
             ui.SetRoundStatus("Desafio em andamento");
             ui.ShowChallenge(game);
-            challenge.Begin(game, game.Turns.ActivePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo);
+            // The house's special card (if still unused) hides among the pairs; it is consumed only when revealed.
+            // Houses 1-5 use the educational identical pairs; the house decides, not the player.
+            challenge.Begin(game, game.Turns.ChallengePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo, game.PendingSpecialCard, game.Turns.ChallengeHouse);
+            ui.FitChallenge(challenge.GridSize);
+            transitioning = false;
+        }
+
+        /// <summary>
+        /// The special card finished flipping. The effect is committed and the card consumed in one call, then saved
+        /// at once, so leaving the game cannot replay it. The challenge stays locked until the effect is shown.
+        /// </summary>
+        private void OnSpecialRevealed(SpecialCardType shown)
+        {
+            if (session == null) return;
+            GameManager game = session.Game;
+            if (transitioning || !game.TryActivateSpecialCard(out SpecialCardOutcome outcome))
+            {
+                // Nothing to apply (should not happen): the card simply stays revealed and the challenge goes on.
+                challenge.ResumeAfterSpecial("Continue procurando os pares!");
+                return;
+            }
+            transitioning = true;
+            if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+            StartCoroutine(ResolveSpecial(outcome));
+        }
+
+        private IEnumerator ResolveSpecial(SpecialCardOutcome outcome)
+        {
+            GameManager game = session.Game;
+            PlayerData mover = game.Players.Players[outcome.PlayerIndex];
+            PlayerData next = game.Players.Players[outcome.NextPlayerIndex];
+            ui.ShowSpecialFeedback(outcome.Type, SpecialCardPresentation.Message(outcome, next));
+            ui.SetRoundStatus(SpecialCardPresentation.Title(outcome.Type));
+            yield return WaitWhilePlaying(SpecialMessageSeconds);
+
+            if (outcome.Type == SpecialCardType.SkipTurn)
+            {
+                // The unfinished challenge is discarded; the next player starts a fresh one. No piece moves.
+                challenge.Abort();
+                ui.HideChallenge();
+                RefreshTurnVisuals();
+                ui.SetRoundStatus("Sua vez está chegando!");
+                ui.SetBoardHint($"{mover.DisplayName} passou a vez. Agora é a vez de {next.DisplayName}!");
+                ui.ShowTurnBanner("Ops! Sua vez passou!", $"Agora é a vez de {next.DisplayName}!", next);
+                yield return WaitWhilePlaying(TurnBannerSeconds);
+                ui.HideTurnBanner();
+                yield return OpenNextRound(NextRoundDelay);
+                yield break;
+            }
+
+            // Forward/back: the challenge steps aside so the piece can be seen moving, then comes back unchanged.
+            bool solo = game.Turns.IsSolo;
+            ui.HideChallenge();
+            ui.SetRoundStatus(outcome.Type == SpecialCardType.BackOneHouse ? "Peça voltando..." : "Peça avançando...");
+            ui.SetBoardHint(SpecialCardPresentation.MoveHint(outcome, mover, solo));
+            yield return WaitWhilePlaying(.3f);
+            // Only the active piece moves; others sharing a house reorganize. No event triggers on the way.
+            yield return boardView.MovePieceTo(mover.Id, outcome.ToHouse, () => game.IsPlaying);
+            while (!game.IsPlaying) yield return null;
+            boardView.SetPieceHouse(mover.Id, game.Journey.HouseOf(outcome.PlayerIndex));
+            PlaceLogicalPieces();
+            ui.Refresh(game);
+
+            if (outcome.EndsChallenge)
+            {
+                // "Avance uma casa" reached the arrival: the usual individual arrival applies.
+                challenge.Abort();
+                if (game.Journey.IsFinished)
+                {
+                    game.StateMachine.TryTransitionTo(GameState.Finished);
+                    if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+                    boardView.SetActivePiece(null);
+                    transitioning = false;
+                    ui.SetRoundStatus(solo ? "Chegou ao fim!" : "Todos chegaram!");
+                    ui.SetBoardHint(solo ? "Você chegou à casa 15!" : "A equipe inteira chegou à casa 15!");
+                    yield return WaitWhilePlayingOrFinished(.8f);
+                    ui.ShowCompletion(game.Players.Players);
+                    yield break;
+                }
+                yield return ShowTurnTransition(mover, true);
+                yield return OpenNextRound(NextRoundDelay);
+                yield break;
+            }
+
+            ui.SetRoundStatus("Desafio em andamento");
+            ui.SetBoardHint(solo ? "Agora continue o seu desafio!" : $"{mover.DisplayName}, continue o desafio. A equipe pode ajudar!");
+            ui.ReturnToChallenge();
+            yield return WaitWhilePlaying(.25f);
+            challenge.ResumeAfterSpecial(outcome.Type == SpecialCardType.BackOneHouse
+                ? "Sem problemas! Continue procurando os pares."
+                : "Continue procurando os pares!");
             transitioning = false;
         }
         private void OnChallengeCompleted()
         {
-            if (transitioning || session == null || !session.Game.IsPlaying) return;
+            if (transitioning || challenge.IsLocked || session == null || !session.Game.IsPlaying) return;
             // The phase guard rejects repeated completion events: a solved challenge advances exactly once.
             if (!session.Game.Turns.TryCompleteChallenge(out int destination)) return;
             transitioning = true;

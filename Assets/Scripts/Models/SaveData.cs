@@ -6,12 +6,15 @@ namespace Memora.Models
 {
     /// <summary>
     /// Compatible checkpoints: legacy level starts and board turn starts, never revealed cards.
-    /// Version 2 stores each player's own house; version 1 (shared house) is migrated on load.
+    /// Version 3 adds the match's special cards (houses, effects, consumed state); version 2 stores each player's
+    /// own house; version 1 (shared house) is migrated on load. Older saves are converted, never discarded.
     /// </summary>
     [Serializable]
     public sealed class SaveData
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
+        /// <summary>Individual houses without special cards.</summary>
+        public const int IndividualHousesVersion = 2;
         public const int LegacyVersion = 1;
         public const int ArrivalHouse = 15;
         public int version;
@@ -25,9 +28,15 @@ namespace Memora.Models
         public int boardCompletedChallenges;
         public int activePlayerIndex;
         public List<SavedPlayerData> players = new List<SavedPlayerData>();
+        /// <summary>
+        /// True when <see cref="specialCards"/> holds the match's distribution (even an empty one). False for saves
+        /// migrated from versions 1-2: the distribution is drawn once on continue and saved from then on.
+        /// </summary>
+        public bool specialCardsPlanned;
+        public List<SavedSpecialCard> specialCards = new List<SavedSpecialCard>();
 
         public bool IsBoard => checkpoint == "board-round" || checkpoint == "board-finished";
-        public static bool IsSupportedVersion(int value) => value == CurrentVersion || value == LegacyVersion;
+        public static bool IsSupportedVersion(int value) => value >= LegacyVersion && value <= CurrentVersion;
 
         public static SaveData CreateLevelStart(string levelId, int completedLevels, int score, IReadOnlyList<PlayerData> roster)
         {
@@ -46,10 +55,16 @@ namespace Memora.Models
 
         public static SaveData CreateBoardCheckpoint(string levelId, int levelIndex, int score,
             IReadOnlyList<PlayerData> roster, IReadOnlyList<int> houses, int activePlayer)
+            => CreateBoardCheckpoint(levelId, levelIndex, score, roster, houses, activePlayer, new List<SavedSpecialCard>());
+
+        public static SaveData CreateBoardCheckpoint(string levelId, int levelIndex, int score,
+            IReadOnlyList<PlayerData> roster, IReadOnlyList<int> houses, int activePlayer, IEnumerable<SavedSpecialCard> specials)
         {
             SaveData data = CreateLevelStart(levelId, levelIndex, score, roster);
             data.activePlayerIndex = activePlayer;
             for (int i = 0; i < data.players.Count; i++) data.players[i].house = houses[i];
+            data.specialCardsPlanned = true;
+            data.specialCards = specials != null ? new List<SavedSpecialCard>(specials) : new List<SavedSpecialCard>();
             data.RefreshBoardSummary();
             return data;
         }
@@ -70,18 +85,32 @@ namespace Memora.Models
         }
 
         /// <summary>
-        /// Converts a validated version-1 save in memory. All players moved together in v1, so each one starts
-        /// at the shared house; the file is only rewritten by the next normal save.
+        /// Converts a validated version-1 or version-2 save in memory; the file is only rewritten by the next normal
+        /// save. Version 1: all players moved together, so each one starts at the shared house. Versions 1-2: no
+        /// special cards yet, so the distribution is marked as missing (drawn once when the match continues).
         /// </summary>
         public void MigrateLegacy()
         {
-            if (version != LegacyVersion) return;
+            if (version == CurrentVersion) return;
+            if (version == LegacyVersion && IsBoard)
+            {
+                int shared = Math.Min(levelProgress + 1, ArrivalHouse);
+                foreach (SavedPlayerData player in players) player.house = shared;
+                RefreshBoardSummary();
+            }
             version = CurrentVersion;
-            if (!IsBoard) return;
-            int shared = Math.Min(levelProgress + 1, ArrivalHouse);
-            foreach (SavedPlayerData player in players) player.house = shared;
-            RefreshBoardSummary();
+            specialCardsPlanned = false;
+            specialCards = new List<SavedSpecialCard>();
         }
+    }
+
+    /// <summary>One special card of the match. The effect is stored by name (e.g. "ForwardOneHouse").</summary>
+    [Serializable]
+    public sealed class SavedSpecialCard
+    {
+        public int house;
+        public string type;
+        public bool consumed;
     }
 
     [Serializable]

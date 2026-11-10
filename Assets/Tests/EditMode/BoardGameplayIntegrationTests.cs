@@ -98,7 +98,9 @@ namespace Memora.Tests
                 BoardGameplayPreview.CaptureCurrent("board-" + count);
                 yield return Ready(controller);
                 CheckTurnHud(controller, 0, names[0], 1);
-                Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(4), "House 1 starts with initial difficulty.");
+                Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(8), "House 1 starts with initial difficulty (4 pairs).");
+                Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "Houses 1 and 2 never hide special cards.");
+                AssertEducationalPairs(controller.Challenge, true);
                 BoardGameplayPreview.CaptureCurrent("memory-" + count);
                 if (count == 2)
                 {
@@ -106,6 +108,7 @@ namespace Memora.Tests
                     int other = Enumerable.Range(1, challenge.Session.Cards.Count - 1).First(i => challenge.Session.Cards[i].Data.AssociationId != challenge.Session.Cards[0].Data.AssociationId);
                     ClickCard(challenge, 0);
                     yield return WaitUntil(() => !challenge.IsResolving, "first reveal");
+                    AssertCardNameReadable(challenge, 0);
                     ClickCard(challenge, other);
                     Assert.That(challenge.Session.HasPendingMismatch, Is.True);
                     Button("ChallengePauseButton").onClick.Invoke();
@@ -152,7 +155,9 @@ namespace Memora.Tests
                     yield return ContinueWith(new[] { 14 }, 0);
                     controller = Controller();
                     yield return Ready(controller);
-                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(8), "House 14 uses advanced difficulty.");
+                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(16), "House 14 uses advanced difficulty (8 pairs).");
+                    AssertEducationalPairs(controller.Challenge, false);
+                    AssertCardsInsidePanel(controller);
                     yield return Solve(controller.Challenge);
                     yield return WaitUntil(() => controller.UI.CompletionVisible, "solo finish");
                     Assert.That(session.Game.StateMachine.CurrentState, Is.EqualTo(GameState.Finished));
@@ -206,18 +211,23 @@ namespace Memora.Tests
                     yield return ContinueWith(new[] { 4, 11, 15, 8 }, 0);
                     controller = Controller();
                     yield return Ready(controller);
-                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(4), "House 4: initial.");
+                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(8), "House 4: initial.");
+                    AssertEducationalPairs(controller.Challenge, true);
                     Assert.That(controller.BoardView.Pieces[0].IsHighlighted, Is.True);
                     Assert.That(controller.BoardView.Pieces.Skip(1).Any(piece => piece.IsHighlighted), Is.False);
                     yield return Solve(controller.Challenge);
                     yield return ReadyFor(controller, 1);
-                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(8), "House 11: advanced.");
+                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(16), "House 11: advanced.");
+                    AssertEducationalPairs(controller.Challenge, false);
                     Assert.That(controller.BoardView.Pieces[1].IsHighlighted, Is.True);
                     yield return Solve(controller.Challenge);
                     yield return ReadyFor(controller, 3);
                     Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 5, 12, 15, 8 }), "The arrived third player is skipped.");
-                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(6), "House 8: intermediate.");
+                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(12), "House 8: intermediate.");
+                    AssertEducationalPairs(controller.Challenge, false);
+                    AssertCardsInsidePanel(controller);
                     yield return SaveAndExit();
+                    yield return SpecialCardsFlow(names);
                 }
                 else
                 {
@@ -250,6 +260,7 @@ namespace Memora.Tests
             bool multi = session.Game.Players.Players.Count > 1;
             for (int i = 0; i < controller.BoardView.Pieces.Count; i++)
                 Assert.That(controller.BoardView.Pieces[i].IsHighlighted, Is.EqualTo(multi && i == active), "Only the active piece is marked.");
+            AssertHudLayout(controller);
         }
         private IEnumerator SaveAndExit()
         {
@@ -257,9 +268,92 @@ namespace Memora.Tests
             Button("SaveExitButton").onClick.Invoke();
             yield return WaitForScene("MainMenu");
         }
-        private IEnumerator ContinueWith(int[] houses, int active)
+        /// <summary>
+        /// Four players at houses 4, 11, 15 and 8 with a known distribution: forward at 4, back at 11, pass-turn at 8.
+        /// Each card is shown once, applied once, consumed for everyone and saved immediately.
+        /// </summary>
+        private IEnumerator SpecialCardsFlow(string[] names)
+        {
+            yield return ContinueWith(new[] { 4, 11, 15, 8 }, 0, new SavedSpecialCard[]
+            {
+                new SavedSpecialCard { house = 4, type = "ForwardOneHouse" },
+                new SavedSpecialCard { house = 8, type = "SkipTurn" },
+                new SavedSpecialCard { house = 11, type = "BackOneHouse" }
+            });
+            BoardGameplayController controller = Controller();
+            yield return Ready(controller);
+            Assert.That(session.Game.SpecialCards.Count, Is.EqualTo(3), "Continue restores the saved cards instead of drawing new ones.");
+
+            // Forward: a normal card is face up first; the special card does not count as the second pick.
+            MemoryChallenge challenge = controller.Challenge;
+            Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.ForwardOneHouse));
+            Assert.That(challenge.SlotCount, Is.EqualTo(9), "4 pairs + 1 special card.");
+            Assert.That(challenge.PairCount, Is.EqualTo(4), "The special card is not part of the pairs.");
+            AssertCardsInsidePanel(controller);
+            BoardGameplayPreview.CaptureCurrent("special-hidden");
+            ClickCard(challenge, 0);
+            yield return WaitUntil(() => !challenge.IsResolving, "normal card flip");
+            ClickSlot(challenge, challenge.SpecialSlot);
+            Assert.That(challenge.TrySelect(challenge.SlotOf(1)), Is.False, "No clicks while the effect runs.");
+            Assert.That(challenge.TrySelect(challenge.SpecialSlot), Is.False, "The special card activates once.");
+            yield return WaitUntil(() => controller.IsTransitioning, "forward effect start");
+            BoardGameplayPreview.CaptureCurrent("special-forward");
+            yield return WaitUntil(() => controller.UI.ChallengeVisible && !controller.IsTransitioning, "forward effect");
+            Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 5, 11, 15, 8 }), "Only the active piece moved forward.");
+            Assert.That(controller.BoardView.PieceHouse(session.Game.Players.Players[0].Id), Is.EqualTo(5));
+            Assert.That(session.Game.Turns.ActiveIndex, Is.Zero, "Forward keeps the turn.");
+            Assert.That(challenge.Session.Cards[0].IsFaceUp && !challenge.Session.Cards[0].IsMatched, Is.True, "The first card is still selected, not locked.");
+            Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 4).consumed, Is.True, "Consumed and saved at once.");
+            yield return Solve(challenge);
+            yield return ReadyFor(controller, 1);
+            Assert.That(session.Game.Journey.HouseOf(0), Is.EqualTo(6), "Bonus house and challenge advance, each counted once.");
+
+            // Back: player 2 at house 11 returns to 10 and finishes the same challenge.
+            challenge = controller.Challenge;
+            Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.BackOneHouse));
+            Assert.That(challenge.SlotCount, Is.EqualTo(17), "8 pairs + 1 special card.");
+            AssertCardsInsidePanel(controller);
+            BoardGameplayPreview.CaptureCurrent("special-17-cards");
+            ClickSlot(challenge, challenge.SpecialSlot);
+            yield return WaitUntil(() => controller.IsTransitioning, "back effect start");
+            yield return WaitUntil(() => controller.UI.ChallengeVisible && !controller.IsTransitioning, "back effect");
+            Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 6, 10, 15, 8 }));
+            yield return Solve(challenge);
+            yield return ReadyFor(controller, 3);
+            Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 6, 11, 15, 8 }), "The arrived player is skipped as usual.");
+
+            // Pass the turn: no movement, the next unfinished player starts a fresh challenge.
+            challenge = controller.Challenge;
+            Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.SkipTurn));
+            ClickSlot(challenge, challenge.SpecialSlot);
+            yield return WaitUntil(() => controller.UI.TurnBannerVisible, "pass-turn banner");
+            Assert.That(controller.UI.TurnBannerText, Does.Contain("Ops! Sua vez passou!").And.Contain("Agora é a vez de " + names[0]));
+            BoardGameplayPreview.CaptureCurrent("special-skip");
+            yield return ReadyFor(controller, 0);
+            Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 6, 11, 15, 8 }), "Passing the turn never moves a piece.");
+            Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "House 6 hosts a normal challenge.");
+            Assert.That(controller.Challenge.MatchedPairs, Is.Zero, "A new challenge, not the discarded one.");
+            Assert.That(session.Saves.Load().Data.specialCards.All(card => card.consumed), Is.True);
+
+            // Back at house 8 later, the consumed card never reappears.
+            yield return SaveAndExit();
+            yield return ContinueWith(new[] { 6, 11, 15, 8 }, 3);
+            controller = Controller();
+            yield return Ready(controller);
+            Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "A consumed card is gone for everyone, even after continuing.");
+            yield return SaveAndExit();
+        }
+        private static void ClickSlot(MemoryChallenge challenge, int slot)
+        {
+            Canvas.ForceUpdateCanvases();
+            MemoryCardUI card = challenge.GetComponentsInChildren<MemoryCardUI>().First(item => item.Index == slot);
+            Button button = card.GetComponentInChildren<Button>();
+            ExecuteEvents.Execute(button.gameObject, new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left }, ExecuteEvents.pointerClickHandler);
+        }
+        private IEnumerator ContinueWith(int[] houses, int active, SavedSpecialCard[] specials = null)
         {
             SaveData data = session.Saves.Load().Data;
+            if (specials != null) { data.specialCardsPlanned = true; data.specialCards = specials.ToList(); }
             for (int i = 0; i < houses.Length; i++) data.players[i].house = houses[i];
             data.activePlayerIndex = active;
             data.RefreshBoardSummary();
@@ -280,10 +374,67 @@ namespace Memora.Tests
                 ClickCard(challenge, pair[1]);
             }
         }
+        /// <summary>
+        /// Houses 1-5: identical pairs of educational images (two copies of the same picture, distinct images per
+        /// pair). Other houses: the previous card pool, untouched.
+        /// </summary>
+        private static void AssertEducationalPairs(MemoryChallenge challenge, bool expected)
+        {
+            var cards = challenge.Session.Cards.Select(card => card.Data).ToArray();
+            Assert.That(cards.All(card => card.IllustratedFace == expected), Is.True, expected ? "Houses 1-5 use the educational cards." : "Houses 6-15 keep their cards.");
+            if (!expected) return;
+            var pairs = cards.GroupBy(card => card.AssociationId).ToArray();
+            Assert.That(pairs.All(pair => pair.Count() == 2 && pair.Select(card => card.Image).Distinct().Count() == 1), Is.True, "Each pair is two copies of one image.");
+            Assert.That(pairs.Select(pair => pair.First().Image).Distinct().Count(), Is.EqualTo(pairs.Length), "No image repeated across pairs.");
+        }
+
+        /// <summary>
+        /// A revealed card shows its name: active label, the card's text, a readable size, inside its pill, and
+        /// drawn from its own font atlas (the smudged names came from a material bound to another font's atlas).
+        /// </summary>
+        private static void AssertCardNameReadable(MemoryChallenge challenge, int sessionIndex)
+        {
+            int slot = challenge.SlotOf(sessionIndex);
+            MemoryCardUI card = challenge.GetComponentsInChildren<MemoryCardUI>().First(item => item.Index == slot);
+            TMP_Text label = card.GetComponentsInChildren<TMP_Text>(true).First(item => item.name == "CardName");
+            label.ForceMeshUpdate();
+            Assert.That(label.gameObject.activeInHierarchy, Is.True, "The name is shown on the revealed card.");
+            Assert.That(label.text, Is.EqualTo(challenge.Session.Cards[sessionIndex].Data.DisplayName));
+            Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(16f), "Readable size.");
+            Assert.That(label.textBounds.size.x, Is.LessThanOrEqualTo(label.rectTransform.rect.width + .5f), "The name fits its pill.");
+            Texture used = label.canvasRenderer.GetMaterial().GetTexture(ShaderUtilities.ID_MainTex);
+            Assert.That(used, Is.EqualTo(label.font.atlasTexture), "The name is drawn from its own font atlas.");
+            Assert.That(card.GetComponentsInChildren<TMP_Text>().Count(item => item.name == "Caption"), Is.Zero, "No second label on top of the name.");
+        }
+
+        /// <summary>Every visible card lies inside the challenge panel and no two cards overlap.</summary>
+        private static void AssertCardsInsidePanel(BoardGameplayController controller)
+        {
+            Canvas.ForceUpdateCanvases();
+            MemoryChallenge challenge = controller.Challenge;
+            var panel = (RectTransform)challenge.transform.Find("Panel");
+            var corners = new Vector3[4];
+            panel.GetWorldCorners(corners);
+            var panelRect = Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+            var rects = challenge.GetComponentsInChildren<MemoryCardUI>().Select(card =>
+            {
+                ((RectTransform)card.transform).GetWorldCorners(corners);
+                return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+            }).ToArray();
+            Assert.That(rects.Length, Is.EqualTo(challenge.SlotCount));
+            AssertHudLayout(controller);
+            foreach (Rect rect in rects)
+                Assert.That(panelRect.Contains(rect.min) && panelRect.Contains(rect.max), Is.True, "Cards must stay inside the panel.");
+            for (int i = 0; i < rects.Length; i++)
+                for (int j = i + 1; j < rects.Length; j++)
+                    Assert.That(rects[i].Overlaps(rects[j]), Is.False, "Cards must not overlap.");
+        }
+        /// <summary>Clicks the card showing MemorySession card <paramref name="index"/> (grid slots also hold the special card).</summary>
         private static void ClickCard(MemoryChallenge challenge, int index)
         {
             Canvas.ForceUpdateCanvases();
-            MemoryCardUI card = challenge.GetComponentsInChildren<MemoryCardUI>().First(item => item.Index == index);
+            int slot = challenge.SlotOf(index);
+            MemoryCardUI card = challenge.GetComponentsInChildren<MemoryCardUI>().First(item => item.Index == slot);
             Button button = card.GetComponentInChildren<Button>();
             var pointer = new PointerEventData(EventSystem.current)
             {
@@ -297,10 +448,42 @@ namespace Memora.Tests
             ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
             Assert.That(challenge.Session.Cards[index].IsFaceUp, Is.True, "The UI click must reach MemorySession.");
         }
+        // "Ready" also waits for the card deal animation: cards are not clickable while they pop in.
         private IEnumerator Ready(BoardGameplayController controller)
-            => WaitUntil(() => controller.UI.ChallengeVisible && !controller.IsTransitioning && controller.Challenge.Session != null, "round ready");
+            => WaitUntil(() => controller.UI.ChallengeVisible && !controller.IsTransitioning && controller.Challenge.Session != null && !controller.Challenge.IsResolving, "round ready");
         private IEnumerator ReadyFor(BoardGameplayController controller, int player)
-            => WaitUntil(() => session.Game.Turns.ActiveIndex == player && controller.UI.ChallengeVisible && !controller.IsTransitioning, "turn of player " + player);
+            => WaitUntil(() => session.Game.Turns.ActiveIndex == player && controller.UI.ChallengeVisible && !controller.IsTransitioning && !controller.Challenge.IsResolving, "turn of player " + player);
+
+        /// <summary>
+        /// HUD row: bar and pause button side by side, inside the screen, same height; an open challenge panel
+        /// stays entirely below the HUD and inside the screen.
+        /// </summary>
+        private static void AssertHudLayout(BoardGameplayController controller)
+        {
+            Canvas.ForceUpdateCanvases();
+            Rect bar = ScreenRect(Find("InfoBar")), pause = ScreenRect(Find("PauseButton"));
+            var screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            Assert.That(bar.Overlaps(pause), Is.False, "HUD bar and pause button must not overlap.");
+            foreach (Rect rect in new[] { bar, pause })
+                Assert.That(screen.Contains(rect.min) && screen.Contains(rect.max), Is.True, "HUD must stay on screen.");
+            Assert.That(pause.height, Is.EqualTo(bar.height).Within(1f), "HUD elements share one height.");
+            foreach (string segment in new[] { "PlayerSegment", "HouseSegment", "TeamSegment" })
+                Assert.That(bar.Contains(ScreenRect(Find(segment)).center), Is.True, segment + " belongs to the bar.");
+            if (!controller.UI.ChallengeVisible) return;
+            Rect panel = ScreenRect((RectTransform)controller.Challenge.transform.Find("Panel"));
+            Assert.That(panel.yMax, Is.LessThanOrEqualTo(Mathf.Min(bar.yMin, pause.yMin) + .5f), "The challenge panel stays below the HUD.");
+            Assert.That(screen.Contains(panel.min) && screen.Contains(panel.max), Is.True, "The challenge panel stays on screen.");
+            Rect content = ScreenRect(Find("Content"));
+            Assert.That(panel.width / content.width, Is.InRange(.74f, .89f), "The challenge uses most of the width.");
+            Assert.That(panel.height / content.height, Is.InRange(.72f, .89f), "The challenge uses most of the height.");
+        }
+        private static RectTransform Find(string name) => Root().GetComponentsInChildren<RectTransform>(true).First(item => item.name == name);
+        private static Rect ScreenRect(RectTransform rect)
+        {
+            var corners = new Vector3[4];
+            rect.GetWorldCorners(corners);
+            return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+        }
         private IEnumerator WaitForScene(string scene)
         {
             yield return WaitUntil(() => SceneManager.GetActiveScene().name == scene && session != null && !session.Loader.IsLoading, "scene " + scene);

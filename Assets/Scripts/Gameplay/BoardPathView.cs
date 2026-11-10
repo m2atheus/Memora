@@ -172,7 +172,10 @@ namespace Memora.Gameplay
         public IEnumerator MoveTo(int destination, Func<bool> canAnimate, Action<int> arrived)
             => Move(destination, -1, canAnimate, arrived);
 
-        /// <summary>Same per-house animation for an individual piece, including joining other occupants.</summary>
+        /// <summary>
+        /// Same per-house animation for an individual piece, including joining other occupants. Works in both
+        /// directions (a special card can send the piece back one house), following the board's bends.
+        /// </summary>
         public IEnumerator MovePieceTo(string playerId, int destination, Func<bool> canAnimate, Action<int> arrived = null)
         {
             int index = pieces.FindIndex(piece => piece.Player.Id == playerId);
@@ -183,6 +186,8 @@ namespace Memora.Gameplay
             if (IsMoving || destination < 1 || destination > housePoints.Length) yield break;
             StopRearrangement();
             IsMoving = true;
+            // Group moves only go forward (legacy shared journey); an individual piece may also step back.
+            int direction = onlyPiece >= 0 && houses[onlyPiece] > destination ? -1 : 1;
             try
             {
                 while (true)
@@ -193,11 +198,12 @@ namespace Memora.Gameplay
                     var moving = new bool[pieces.Count];
                     for (int i = 0; i < next.Length; i++)
                     {
-                        if ((onlyPiece >= 0 && i != onlyPiece) || houses[i] >= destination) continue;
+                        if ((onlyPiece >= 0 && i != onlyPiece) || (direction > 0 ? houses[i] >= destination : houses[i] <= destination)) continue;
                         hasStep = moving[i] = true;
-                        next[i]++;
-                        if (houses[i] == 5 || houses[i] == 10)
-                            curves[i] = Normalize(houses[i] == 5 ? rightBend : leftBend) - (HousePosition(houses[i]) + HousePosition(next[i])) * .5f;
+                        next[i] += direction;
+                        int lower = Math.Min(houses[i], next[i]);
+                        if (lower == 5 || lower == 10)
+                            curves[i] = Normalize(lower == 5 ? rightBend : leftBend) - (HousePosition(houses[i]) + HousePosition(next[i])) * .5f;
                     }
                     if (!hasStep) break;
                     Pose[] start = Snapshot(), target = Calculate(next);
