@@ -37,6 +37,11 @@ namespace Memora.Models
         /// </summary>
         public bool specialCardsPlanned;
         public List<SavedSpecialCard> specialCards = new List<SavedSpecialCard>();
+        /// <summary>
+        /// Each player's unfinished memory challenge (grid order, found pairs, used extra cards), resumed exactly
+        /// when their turn comes back. Absent in older files: those players simply get a new challenge.
+        /// </summary>
+        public List<SavedChallenge> challenges = new List<SavedChallenge>();
 
         public bool IsBoard => checkpoint == "board-round" || checkpoint == "board-finished";
         public static bool IsSupportedVersion(int value) => value >= LegacyVersion && value <= CurrentVersion;
@@ -106,7 +111,36 @@ namespace Memora.Models
             version = CurrentVersion;
             specialCardsPlanned = false;
             specialCards = new List<SavedSpecialCard>();
+            challenges = new List<SavedChallenge>();
         }
+    }
+
+    /// <summary>
+    /// One player's unfinished memory challenge, slot by slot in grid order, so it comes back exactly as it was
+    /// left: same cards, same places, found pairs, used empty and special cards.
+    /// </summary>
+    [Serializable]
+    public sealed class SavedChallenge
+    {
+        /// <summary>Id of the player (see <see cref="SavedPlayerData.id"/>) who owns this challenge.</summary>
+        public string player;
+        /// <summary>House where the challenge was opened (it keeps its pairs even if a card moved the piece).</summary>
+        public int house;
+        public int pairs;
+        public List<SavedChallengeSlot> slots = new List<SavedChallengeSlot>();
+    }
+
+    [Serializable]
+    public sealed class SavedChallengeSlot
+    {
+        /// <summary>"Normal", "Empty" or "Special".</summary>
+        public string kind;
+        /// <summary>Normal cards: the card id (educational copies are "imageId#1"/"imageId#2").</summary>
+        public string card;
+        /// <summary>Special cards: the effect name.</summary>
+        public string special;
+        /// <summary>Normal: pair found. Empty/special: already revealed (and used).</summary>
+        public bool done;
     }
 
     /// <summary>

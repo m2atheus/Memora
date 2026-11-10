@@ -17,9 +17,10 @@ namespace Memora.Gameplay
     }
 
     /// <summary>
-    /// Single owner of the individual turn flow. Uses PlayerManager for roster order and the active index
-    /// (round robin) and BoardJourney for each player's house. Only one challenge can exist at a time,
-    /// only the active player advances, and players who already arrived are skipped automatically.
+    /// Single owner of the individual turn flow, with the classic memory-game rule: a pair found keeps the turn,
+    /// a miss passes it. Uses PlayerManager for roster order and the active index (round robin) and BoardJourney
+    /// for each player's house. Only one challenge is open at a time, only the active player advances, completing
+    /// a challenge keeps the turn (next house), and players who already arrived are skipped automatically.
     /// </summary>
     public sealed class TurnController
     {
@@ -60,14 +61,34 @@ namespace Memora.Gameplay
             if (ActiveIndex < 0 || journey.IsPlayerFinished(ActiveIndex)) players.TrySetTurn(NextUnfinished(Math.Max(ActiveIndex, 0)));
         }
 
+        /// <summary>A miss (or an empty card) can hand the turn to someone else: another player has not arrived yet.</summary>
+        public bool CanPassTurn => journey.UnfinishedCount > 1;
+
         /// <summary>Opens the active player's challenge. Rejects a second simultaneous challenge.</summary>
-        public bool TryBeginChallenge()
+        public bool TryBeginChallenge() => TryBeginChallenge(0);
+
+        /// <summary>
+        /// Opens the active player's challenge; <paramref name="resumeHouse"/> (1-14) resumes their unfinished one,
+        /// which keeps the house (and pairs) it was opened at even if a card moved the piece since.
+        /// </summary>
+        public bool TryBeginChallenge(int resumeHouse)
         {
             if (Phase != TurnPhase.Idle || journey.IsFinished || ActiveIndex < 0 || journey.IsPlayerFinished(ActiveIndex)) return false;
             Phase = TurnPhase.Challenge;
             TurnNumber++;
-            ChallengeHouse = ActiveHouse;
-            ChallengePairCount = ActivePairCount;
+            ChallengeHouse = resumeHouse >= 1 && resumeHouse < BoardJourney.HouseCount ? resumeHouse : ActiveHouse;
+            ChallengePairCount = BoardJourney.PairCountFor(ChallengeHouse);
+            return true;
+        }
+
+        /// <summary>
+        /// A wrong pair (or an empty card) ends the turn: no advance, the challenge stays as it is for later, and the
+        /// next player who has not arrived plays (the same player when nobody else can).
+        /// </summary>
+        public bool TryEndTurn()
+        {
+            if (Phase != TurnPhase.Challenge) return false;
+            PassTurn();
             return true;
         }
 
@@ -118,11 +139,15 @@ namespace Memora.Gameplay
             return true;
         }
 
-        /// <summary>Commits the single-house advance of the active player and passes the turn.</summary>
+        /// <summary>
+        /// Commits the single-house advance of the active player. A completed challenge is a success, so the same
+        /// player keeps the turn and gets the next house's challenge; only an arrival passes the turn.
+        /// </summary>
         public bool TryCommitAdvance()
         {
             if (Phase != TurnPhase.Advancing || !journey.TryAdvance(ActiveIndex)) return false;
-            PassTurn();
+            if (journey.IsPlayerFinished(ActiveIndex)) PassTurn();
+            else Phase = TurnPhase.Idle;
             return true;
         }
 

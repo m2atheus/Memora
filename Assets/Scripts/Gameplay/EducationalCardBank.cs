@@ -69,6 +69,25 @@ namespace Memora.Gameplay
         }
 
         /// <summary>
+        /// Rebuilds one runtime copy from its id ("imageId#1"), e.g. to resume a saved challenge. False when the
+        /// image is no longer in the bank.
+        /// </summary>
+        public bool TryCreateCard(string cardId, out CardData card)
+        {
+            card = null;
+            int separator = string.IsNullOrEmpty(cardId) ? -1 : cardId.LastIndexOf('#');
+            if (separator <= 0) return false;
+            string entryId = cardId.Substring(0, separator);
+            foreach (Entry entry in entries)
+            {
+                if (!IsUsable(entry) || entry.id != entryId) continue;
+                card = CardData.CreateRuntime(cardId, entry.displayName, entry.image, entry.id, true);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Two runtime copies of each drawn image ("id#1", "id#2"), matched by their shared association (the entry
         /// id). The caller shuffles the deck and destroys the cards when the challenge ends.
         /// </summary>

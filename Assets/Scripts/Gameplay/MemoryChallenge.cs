@@ -85,8 +85,28 @@ namespace Memora.Gameplay
         public event Action<int, int, bool?> PairProgress;
         /// <summary>The special card finished flipping face up; input stays locked until the owner resumes or aborts.</summary>
         public event Action<SpecialCardType> SpecialRevealedEvent;
-        /// <summary>An empty card was revealed (grid slot). Informational only: it never changes turns or houses.</summary>
+        /// <summary>
+        /// An empty card was revealed (grid slot). It never moves a piece; the owner decides whether the attempt ends
+        /// the turn (another player can play) or the player keeps trying (solo).
+        /// </summary>
         public event Action<int> EmptyRevealed;
+        /// <summary>A wrong pair was shown and is now face down again: the moment the turn may pass.</summary>
+        public event Action MismatchHidden;
+        /// <summary>House the running challenge belongs to (where it was opened).</summary>
+        public int House { get; private set; }
+
+        /// <summary>
+        /// Stops input without discarding anything (the turn is about to pass): the grid keeps its state so it can
+        /// be captured and resumed later.
+        /// </summary>
+        public void Suspend()
+        {
+            StopShuffle();
+            locked = true;
+        }
+
+        /// <summary>Turns a single waiting card face down again (no attempt recorded).</summary>
+        public bool CancelPendingSelection() => Session != null && Session.TryCancelSelection();
 
         /// <summary>Presentation only: passes the visual theme to every card.</summary>
         public void SetTheme(GameplayTheme value)
@@ -147,23 +167,15 @@ namespace Memora.Gameplay
         /// </summary>
         public void Begin(GameManager owner, int pairCount, int seed, bool solo, SpecialCardType special, int house)
         {
-            game = owner;
-            this.solo = solo;
-            // An interrupted shuffle never leaks into the next challenge (hierarchy and highlights restored).
-            StopShuffle();
-            if (Session != null) Session.PairResolved -= OnPair;
             var random = new System.Random(seed);
-            Composition = ChallengeComposition.ForHouse(house, pairCount, special);
-            special = Composition.Special;
-            int total = Composition.TotalCards;
+            ChallengeComposition composition = ChallengeComposition.ForHouse(house, pairCount, special);
             List<CardData> deck;
-            var previousRuntime = new List<CardData>(runtimeCards);
-            runtimeCards.Clear();
+            var created = new List<CardData>();
             if (UsesEducationalCards(house) && firstPhaseBank.CanBuild(pairCount))
             {
                 // Different images every challenge; two copies of each, matched by their shared association.
                 deck = firstPhaseBank.BuildDeck(pairCount, random);
-                runtimeCards.AddRange(deck);
+                created.AddRange(deck);
             }
             else
             {
@@ -173,24 +185,140 @@ namespace Memora.Gameplay
                 Shuffle(groups, random);
                 deck = groups.Take(pairCount).SelectMany(pair => pair).ToList();
             }
-            EnsureCapacity(total);
             Shuffle(deck, random);
-            Session = new MemorySession(deck, new MatchValidator());
+            var session = new MemorySession(deck, new MatchValidator());
+            // Every kind is shuffled over the whole grid (the deck itself is shuffled too): extra cards can be
+            // anywhere, never always last, and the special card never sits in a fixed slot.
+            Install(owner, solo, house, composition, composition.BuildSlots(random), session, created, Array.Empty<int>(), false);
+            FeedbackChanged?.Invoke(solo ? "Vire duas cartas e procure os pares. Observe com atenção!"
+                : "Acertou um par? Continue jogando! Errou? A vez passa para o próximo.");
+        }
+
+        /// <summary>
+        /// Resumes a player's own unfinished challenge exactly as it was left: same cards in the same places, found
+        /// pairs still found, used empty and special cards still shown (and never triggered again). Returns false,
+        /// leaving the current challenge untouched, when the record is invalid or one of its cards no longer exists
+        /// (the caller then deals a new challenge instead).
+        /// </summary>
+        public bool TryRestore(GameManager owner, SavedChallenge record, bool solo)
+        {
+            if (!ChallengeRecords.IsValid(record)) return false;
+            int total = record.slots.Count;
+            var kinds = new MemoryCardKind[total];
+            var deck = new List<CardData>();
+            var created = new List<CardData>();
+            var usedExtras = new List<int>();
+            var matchedSession = new List<int>();
+            SpecialCardType special = SpecialCardType.None;
+            bool specialUsed = false;
+            for (int slot = 0; slot < total; slot++)
+            {
+                SavedChallengeSlot saved = record.slots[slot];
+                ChallengeRecords.TryParseKind(saved.kind, out kinds[slot]);
+                switch (kinds[slot])
+                {
+                    case MemoryCardKind.Normal:
+                        if (!TryCreateCard(saved.card, created, out CardData card)) { ReleaseRuntimeCards(created); return false; }
+                        if (saved.done) matchedSession.Add(deck.Count);
+                        deck.Add(card);
+                        break;
+                    case MemoryCardKind.Special:
+                        ChallengeRecords.TryParseSpecial(saved.special, out special);
+                        specialUsed = saved.done;
+                        if (saved.done) usedExtras.Add(slot);
+                        break;
+                    default:
+                        if (saved.done) usedExtras.Add(slot);
+                        break;
+                }
+            }
+            MemorySession session;
+            try { session = new MemorySession(deck, new MatchValidator()); }
+            catch (ArgumentException) { ReleaseRuntimeCards(created); return false; }
+            // Found pairs: the matched cards must form complete pairs of the same association.
+            foreach (var pair in matchedSession.GroupBy(index => deck[index].AssociationId))
+            {
+                int[] members = pair.ToArray();
+                if (members.Length != 2 || !session.TryRestoreMatched(members[0], members[1])) { ReleaseRuntimeCards(created); return false; }
+            }
+            int empty = kinds.Count(kind => kind == MemoryCardKind.Empty);
+            ChallengeComposition composition = ChallengeComposition.Create(record.pairs, empty + (special != SpecialCardType.None ? 1 : 0), special);
+            Install(owner, solo, record.house, composition, kinds, session, created, usedExtras, specialUsed);
+            int left = PairCount - MatchedPairs;
+            FeedbackChanged?.Invoke(MatchedPairs == 0 ? "Continue de onde parou! Procure os pares."
+                : $"Continue de onde parou! {(left == 1 ? "Falta 1 par" : $"Faltam {left} pares")}.");
+            return true;
+        }
+
+        /// <summary>The challenge as it is now (grid order, found pairs, used extra cards), owned by a player.</summary>
+        public SavedChallenge Capture(string playerId)
+        {
+            if (Session == null) return null;
+            var record = new SavedChallenge { player = playerId, house = House, pairs = PairCount };
+            for (int slot = 0; slot < kindOfSlot.Length; slot++)
+            {
+                var saved = new SavedChallengeSlot { kind = kindOfSlot[slot].ToString() };
+                switch (kindOfSlot[slot])
+                {
+                    case MemoryCardKind.Normal:
+                        CardModel card = Session.Cards[sessionOfSlot[slot]];
+                        saved.card = card.Data.Id;
+                        saved.done = card.IsMatched;
+                        break;
+                    case MemoryCardKind.Special:
+                        saved.special = SpecialType.ToString();
+                        // Still in the short hold before its effect (e.g. paused and saved right then): not used yet,
+                        // so it is hidden again on continue instead of being lost without effect.
+                        saved.done = SpecialRevealed && specialRemaining <= 0f;
+                        break;
+                    default:
+                        saved.done = revealedEmpty.Contains(slot);
+                        break;
+                }
+                record.slots.Add(saved);
+            }
+            return record;
+        }
+
+        /// <summary>Educational copies are rebuilt from the bank; other cards are the configured pool assets.</summary>
+        private bool TryCreateCard(string cardId, List<CardData> created, out CardData card)
+        {
+            card = null;
+            if (firstPhaseBank != null && firstPhaseBank.TryCreateCard(cardId, out card)) { created.Add(card); return true; }
+            card = cardPool != null ? cardPool.FirstOrDefault(item => item != null && item.Id == cardId) : null;
+            return card != null;
+        }
+
+        /// <summary>Puts a dealt or resumed challenge on the grid; the previous one is released.</summary>
+        private void Install(GameManager owner, bool solo, int house, ChallengeComposition composition, MemoryCardKind[] kinds,
+            MemorySession session, List<CardData> created, IReadOnlyCollection<int> usedExtras, bool specialUsed)
+        {
+            game = owner;
+            this.solo = solo;
+            // An interrupted shuffle never leaks into the next challenge (hierarchy and highlights restored).
+            StopShuffle();
+            if (Session != null) Session.PairResolved -= OnPair;
+            var previousRuntime = new List<CardData>(runtimeCards);
+            runtimeCards.Clear();
+            runtimeCards.AddRange(created);
+            Composition = composition;
+            House = house;
+            int total = kinds.Length;
+            EnsureCapacity(total);
+            Session = session;
             // The previous challenge's runtime cards are no longer referenced by any session.
             ReleaseRuntimeCards(previousRuntime);
             Session.PairResolved += OnPair;
             completionSent = false;
             locked = false;
             resolveRemaining = specialRemaining = 0f;
-            SpecialType = special;
-            SpecialRevealed = false;
+            SpecialType = composition.Special;
+            SpecialRevealed = specialUsed;
             revealedEmpty.Clear();
-            // Every kind is shuffled over the whole grid (the deck itself is shuffled too): extra cards can be
-            // anywhere, never always last, and the special card never sits in a fixed slot.
-            kindOfSlot = Composition.BuildSlots(random);
+            kindOfSlot = kinds;
             SpecialSlot = Array.IndexOf(kindOfSlot, MemoryCardKind.Special);
             sessionOfSlot = new int[total];
-            slotOfSession = new int[deck.Count];
+            slotOfSession = new int[session.Cards.Count];
             for (int slot = 0, next = 0; slot < total; slot++)
             {
                 if (kindOfSlot[slot] != MemoryCardKind.Normal) { sessionOfSlot[slot] = -1; continue; }
@@ -205,15 +333,18 @@ namespace Memora.Gameplay
                 if (!used) continue;
                 switch (kindOfSlot[i])
                 {
-                    case MemoryCardKind.Special: cards[i].BindSpecial(special, i, owner); break;
+                    case MemoryCardKind.Special: cards[i].BindSpecial(SpecialType, i, owner); break;
                     case MemoryCardKind.Empty: cards[i].BindEmpty(i, owner); break;
                     default: cards[i].Bind(Session.Cards[sessionOfSlot[i]], i, owner); break;
                 }
             }
+            foreach (int slot in usedExtras)
+            {
+                if (kindOfSlot[slot] == MemoryCardKind.Empty) revealedEmpty.Add(slot);
+                cards[slot].ShowRevealed();
+            }
             ApplyLayout(total);
-            PairProgress?.Invoke(0, pairCount, null);
-            FeedbackChanged?.Invoke(solo ? "Vire duas cartas e procure os pares. Observe com atenção!"
-                : "Vire duas cartas e procure os pares. A equipe pode ajudar a lembrar!");
+            PairProgress?.Invoke(MatchedPairs, PairCount, null);
         }
 
         /// <summary>Centred rows at a uniform scale; the authored card proportions are never distorted.</summary>
@@ -485,7 +616,7 @@ namespace Memora.Gameplay
                 }
             PairProgress?.Invoke(MatchedPairs, Session.Cards.Count / 2, result.IsMatch);
             FeedbackChanged?.Invoke(result.IsMatch
-                ? solo ? "Muito bem! Você encontrou um par!" : "Muito bem! Mais um par para a equipe!"
+                ? solo ? "Muito bem! Você encontrou um par!" : "Muito bem! Acertou, continue jogando!"
                 : solo ? "Quase! Guarde onde estão essas cartas e tente de novo." : "Quase! Lembrem juntos onde estão essas cartas.");
         }
         private void Update()
@@ -502,7 +633,7 @@ namespace Memora.Gameplay
             if (resolveRemaining <= 0f) return;
             resolveRemaining = Mathf.Max(0f, resolveRemaining - dt);
             if (resolveRemaining > 0f) return;
-            if (Session.HasPendingMismatch) Session.TryHideMismatch();
+            if (Session.HasPendingMismatch && Session.TryHideMismatch()) { MismatchHidden?.Invoke(); return; }
             if (Session.IsCompleted && !completionSent) { completionSent = true; Completed?.Invoke(); }
         }
         private static void ReleaseRuntimeCards(List<CardData> cardsToRelease)

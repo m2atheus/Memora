@@ -224,7 +224,7 @@ namespace Memora.Tests
             Assert.That(destination, Is.EqualTo(7), "The bonus does not replace the challenge advance.");
             Assert.That(turns.TryCommitAdvance(), Is.True);
             Assert.That(journey.Houses, Is.EqualTo(new[] { 7, 5, 2 }), "Each movement counted exactly once.");
-            Assert.That(turns.ActiveIndex, Is.EqualTo(1));
+            Assert.That(turns.ActiveIndex, Is.Zero, "Completing the challenge keeps the turn.");
         }
 
         [Test]
@@ -407,6 +407,9 @@ namespace Memora.Tests
             Assert.That(game.Scores.Score, Is.EqualTo(60), "Points of the challenge actually played (6 pairs at house 7).");
             Assert.That(game.Journey.Houses, Is.EqualTo(new[] { 9, 7 }));
             Assert.That(game.SpecialCards.StateOf(first, 7), Is.EqualTo(SpecialCardState.Activated), "Completing never turns an activated card into an expired one.");
+            // The first player keeps the turn after completing; a miss then hands it to the second player.
+            Assert.That(game.Turns.ActiveIndex, Is.Zero);
+            Assert.That(game.Turns.TryBeginChallenge() && game.TryEndTurn(), Is.True);
             game.Turns.TryBeginChallenge();
             Assert.That(game.Turns.ActiveHouse, Is.EqualTo(7));
             Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.Shuffle), "The second player still finds their own card on house 7.");
@@ -437,6 +440,7 @@ namespace Memora.Tests
             Assert.That(game.Scores.Score, Is.EqualTo(40), "The normal reward for the 4 pairs.");
             Assert.That(game.SpecialCards.StateOf(first, 4), Is.EqualTo(SpecialCardState.Expired), "Closed without activation.");
             Assert.That(game.SpecialCards.StateOf(second, 4), Is.EqualTo(SpecialCardState.Pending), "Only that player's opportunity closed.");
+            Assert.That(game.Turns.TryBeginChallenge() && game.TryEndTurn(), Is.True, "The first player keeps the turn until a miss.");
             game.Turns.TryBeginChallenge();
             Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.BackOneHouse), "The second player still has their card there.");
 

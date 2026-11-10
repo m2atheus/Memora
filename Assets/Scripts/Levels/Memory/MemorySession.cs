@@ -74,6 +74,22 @@ namespace Memora.Levels.Memory
             }
         }
 
+        /// <summary>
+        /// Marks a pair as already found when a saved challenge is resumed (no event, no attempt). Only valid pairs
+        /// of untouched cards, before any selection.
+        /// </summary>
+        public bool TryRestoreMatched(int firstIndex, int secondIndex)
+        {
+            if (isProcessing || first != null || firstIndex == secondIndex
+                || firstIndex < 0 || firstIndex >= cards.Count || secondIndex < 0 || secondIndex >= cards.Count) return false;
+            CardModel a = cards[firstIndex], b = cards[secondIndex];
+            if (a.IsMatched || b.IsMatched || !validator.IsMatch(a.Data, b.Data)) return false;
+            a.Reveal(); b.Reveal();
+            a.MarkMatched(); b.MarkMatched();
+            matchedCount += 2;
+            return true;
+        }
+
         /// <summary>A single card is face up, waiting for its partner.</summary>
         public bool HasPendingSelection => first != null && second == null;
 
