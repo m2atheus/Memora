@@ -63,6 +63,30 @@ namespace Memora.Tests
         }
 
         [Test]
+        public void AWaitingCardCanBeTurnedBackWithoutAnAttempt()
+        {
+            var session = new MemorySession(new[]
+            {
+                CreateCard("a", "one"), CreateCard("b", "two"),
+                CreateCard("c", "one"), CreateCard("d", "two")
+            }, new MatchValidator());
+            int attempts = 0;
+            session.PairResolved += _ => attempts++;
+            Assert.That(session.TryCancelSelection(), Is.False, "Nothing to cancel.");
+            session.TrySelect(0);
+            Assert.That(session.HasPendingSelection, Is.True);
+            Assert.That(session.TryCancelSelection(), Is.True);
+            Assert.That(session.Cards[0].IsFaceUp, Is.False);
+            Assert.That(session.HasPendingSelection, Is.False);
+            Assert.That(attempts, Is.Zero, "Cancelling is not a wrong pair.");
+            Assert.That(session.TrySelect(1) && session.TrySelect(3), Is.True, "A fresh pair can be picked right away.");
+            Assert.That(session.Cards[1].IsMatched, Is.True);
+            session.TrySelect(0); session.TrySelect(2);
+            Assert.That(session.Cards[0].IsMatched && session.IsCompleted, Is.True);
+            Assert.That(session.TryCancelSelection(), Is.False, "Matched cards are never waiting.");
+        }
+
+        [Test]
         public void RejectsReentrantSelectionFromPresentationEvents()
         {
             var session = new MemorySession(new[] { CreateCard("a", "x"), CreateCard("b", "x") }, new MatchValidator());

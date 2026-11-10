@@ -28,9 +28,10 @@ namespace Memora.Gameplay
 
         /// <summary>
         /// Difficulty depends only on the given player's own house: 1-5 initial (4 pairs), 6-10 intermediate (6 pairs),
-        /// 11-15 advanced (8 pairs). Always two copies of each pair, so a challenge shows twice as many cards.
+        /// 11-15 advanced (8 pairs). Always two copies of each pair. The table lives in <see cref="ChallengePhases"/>,
+        /// which also defines the extra (empty/special) cards of each phase.
         /// </summary>
-        public static int PairCountFor(int house) => house <= 5 ? 4 : house <= 10 ? 6 : 8;
+        public static int PairCountFor(int house) => ChallengePhases.For(house).pairCount;
         /// <summary>Last house of the first phase (introductory tier), whose challenges use the educational cards.</summary>
         public const int FirstPhaseLastHouse = 5;
         /// <summary>Largest challenge of the board (advanced tier), used to size the card grid once.</summary>

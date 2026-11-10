@@ -117,6 +117,22 @@ namespace Memora.Gameplay
             return new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - Mathf.Min(ring, head)));
         });
 
+        private static Sprite shuffle;
+
+        /// <summary>White "shuffle" icon: two rounded arrows crossing each other, both pointing right.</summary>
+        public static Sprite ShuffleArrows => shuffle != null ? shuffle : shuffle = Create("ShuffleArrows", 64, 64, new Vector2(.5f, .5f), (p, w, h) =>
+        {
+            const float stroke = 4.5f;
+            float lines = Mathf.Min(
+                Mathf.Min(SegmentDistance(p, new Vector2(9f, 18f), new Vector2(20f, 18f)), SegmentDistance(p, new Vector2(20f, 18f), new Vector2(38f, 46f))),
+                Mathf.Min(SegmentDistance(p, new Vector2(38f, 46f), new Vector2(46f, 46f)), SegmentDistance(p, new Vector2(9f, 46f), new Vector2(20f, 46f))));
+            lines = Mathf.Min(lines, Mathf.Min(SegmentDistance(p, new Vector2(20f, 46f), new Vector2(38f, 18f)), SegmentDistance(p, new Vector2(38f, 18f), new Vector2(46f, 18f))));
+            float heads = Mathf.Min(
+                TriangleDistance(p, new[] { new Vector2(44f, 56f), new Vector2(58f, 46f), new Vector2(44f, 36f) }),
+                TriangleDistance(p, new[] { new Vector2(44f, 28f), new Vector2(58f, 18f), new Vector2(44f, 8f) })) - 1.5f;
+            return new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - Mathf.Min(lines - stroke, heads)));
+        });
+
         /// <summary>Solid anti-aliased white circle.</summary>
         public static Sprite Circle => circle != null ? circle : circle = Create("Circle", 64, 64, new Vector2(.5f, .5f), (p, w, h) =>
             new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - (Vector2.Distance(p, new Vector2(32f, 32f)) - 30f))));

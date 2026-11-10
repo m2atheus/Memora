@@ -12,13 +12,15 @@ namespace Memora.Gameplay
 {
     /// <summary>
     /// Timing and UI adapter for the existing MemorySession and MatchValidator rules.
-    /// Grid slots are mapped to session cards; an optional special card takes one random extra slot. The special
-    /// card never enters the MemorySession, so it can neither be compared nor count towards completion.
+    /// Grid slots are mapped to session cards; the extra cards of the phase (empty distractors and the house's
+    /// special card, see <see cref="ChallengeComposition"/>) take random slots among them. Extra cards never enter
+    /// the MemorySession, so they can neither be compared nor count towards completion.
     /// </summary>
     public sealed class MemoryChallenge : MonoBehaviour
     {
         /// <summary>Pause between the end of the special card's flip and its effect, so its face is seen first.</summary>
         private const float SpecialRevealHold = .35f;
+        public const string EmptyCardFeedback = "Nada por aqui! Continue procurando os pares.";
         [SerializeField] private CardData[] cardPool;
         [SerializeField] private MemoryCardUI[] cards;
         [SerializeField] private GridLayoutGroup grid;
@@ -38,12 +40,37 @@ namespace Memora.Gameplay
         private bool locked;
         private int[] sessionOfSlot = Array.Empty<int>();
         private int[] slotOfSession = Array.Empty<int>();
+        private MemoryCardKind[] kindOfSlot = Array.Empty<MemoryCardKind>();
+        private readonly HashSet<int> revealedEmpty = new HashSet<int>();
         public MemorySession Session { get; private set; }
         public int MatchedPairs => Session == null ? 0 : Session.Cards.Count(card => card.IsMatched) / 2;
         public int PairCount => Session == null ? 0 : Session.Cards.Count / 2;
-        public bool IsResolving => resolveRemaining > 0f || specialRemaining > 0f || cards.Any(card => card != null && card.gameObject.activeSelf && card.IsAnimating);
-        /// <summary>Total cards shown (pairs plus the special card).</summary>
+        public bool IsResolving => resolveRemaining > 0f || specialRemaining > 0f || IsShuffling || cards.Any(card => card != null && card.gameObject.activeSelf && card.IsAnimating);
+
+        // ---- "Embaralhamento": highlight, curved slide with a small lift, settle (about 1.2 s in total). ----
+        private const float ShufflePrepareSeconds = .3f, ShuffleMoveSeconds = .75f, ShuffleSettleSeconds = .18f;
+        private enum ShuffleStage { None, Prepare, Move, Settle }
+        private ShuffleStage shuffleStage;
+        private float shuffleTime, shufflePrepare;
+        private MemoryCardUI[] shuffleCards = Array.Empty<MemoryCardUI>();
+        private Vector2[] shuffleFrom = Array.Empty<Vector2>(), shuffleTo = Array.Empty<Vector2>();
+        private Transform[] shuffleSiblings = Array.Empty<Transform>();
+        /// <summary>The shuffle animation is running (input stays blocked until it ends).</summary>
+        public bool IsShuffling => shuffleStage != ShuffleStage.None;
+        /// <summary>Cards that changed place in the last shuffle.</summary>
+        public int LastShuffleCount { get; private set; }
+        /// <summary>The shuffle animation ended and every card is at rest in its new slot.</summary>
+        public event Action ShuffleFinished;
+        /// <summary>Total cards shown (pairs, empty cards and the special card).</summary>
         public int SlotCount => sessionOfSlot.Length;
+        /// <summary>Card counts of the running challenge.</summary>
+        public ChallengeComposition Composition { get; private set; }
+        /// <summary>Behaviour of the card at a grid slot (Normal for unused slots, which are never clickable).</summary>
+        public MemoryCardKind KindOf(int slot) => slot >= 0 && slot < kindOfSlot.Length ? kindOfSlot[slot] : MemoryCardKind.Normal;
+        /// <summary>Grid slots holding empty cards, in grid order.</summary>
+        public IReadOnlyList<int> EmptySlots => Enumerable.Range(0, kindOfSlot.Length).Where(slot => kindOfSlot[slot] == MemoryCardKind.Empty).ToArray();
+        public int RevealedEmptyCount => revealedEmpty.Count;
+        public bool IsEmptyRevealed(int slot) => revealedEmpty.Contains(slot);
         /// <summary>Grid slot of the special card, -1 when the challenge has none.</summary>
         public int SpecialSlot { get; private set; } = -1;
         public SpecialCardType SpecialType { get; private set; }
@@ -58,15 +85,17 @@ namespace Memora.Gameplay
         public event Action<int, int, bool?> PairProgress;
         /// <summary>The special card finished flipping face up; input stays locked until the owner resumes or aborts.</summary>
         public event Action<SpecialCardType> SpecialRevealedEvent;
+        /// <summary>An empty card was revealed (grid slot). Informational only: it never changes turns or houses.</summary>
+        public event Action<int> EmptyRevealed;
 
         /// <summary>Presentation only: passes the visual theme to every card.</summary>
         public void SetTheme(GameplayTheme value)
         {
             theme = value;
-            EnsureCapacity(BoardJourney.MaxPairCount * 2 + 1);
+            EnsureCapacity(ChallengePhases.MaxCards);
             foreach (MemoryCardUI card in cards) card.SetTheme(theme);
         }
-        private void Awake() => EnsureCapacity(BoardJourney.MaxPairCount * 2 + 1);
+        private void Awake() => EnsureCapacity(ChallengePhases.MaxCards);
         private void OnClick(int index) => TrySelect(index);
 
         /// <summary>
@@ -112,16 +141,21 @@ namespace Memora.Gameplay
 
         /// <summary>
         /// Starts the active player's challenge. Solo only changes the wording, never the rules. Houses 1-5 draw
-        /// identical pairs from the educational bank; every other house keeps the configured card pool.
+        /// identical pairs from the educational bank; every other house keeps the configured card pool. The phase of
+        /// the house decides the extra cards (<see cref="ChallengePhases"/>): houses 1-5 always show 10 cards, 4 pairs
+        /// plus 2 empty cards, or 4 pairs plus 1 empty card and the special card.
         /// </summary>
         public void Begin(GameManager owner, int pairCount, int seed, bool solo, SpecialCardType special, int house)
         {
             game = owner;
             this.solo = solo;
+            // An interrupted shuffle never leaks into the next challenge (hierarchy and highlights restored).
+            StopShuffle();
             if (Session != null) Session.PairResolved -= OnPair;
             var random = new System.Random(seed);
-            bool hasSpecial = special != SpecialCardType.None;
-            int total = pairCount * 2 + (hasSpecial ? 1 : 0);
+            Composition = ChallengeComposition.ForHouse(house, pairCount, special);
+            special = Composition.Special;
+            int total = Composition.TotalCards;
             List<CardData> deck;
             var previousRuntime = new List<CardData>(runtimeCards);
             runtimeCards.Clear();
@@ -150,13 +184,16 @@ namespace Memora.Gameplay
             resolveRemaining = specialRemaining = 0f;
             SpecialType = special;
             SpecialRevealed = false;
-            // The special card takes a random slot anywhere in the grid; normal cards fill the others in order.
-            SpecialSlot = hasSpecial ? random.Next(total) : -1;
+            revealedEmpty.Clear();
+            // Every kind is shuffled over the whole grid (the deck itself is shuffled too): extra cards can be
+            // anywhere, never always last, and the special card never sits in a fixed slot.
+            kindOfSlot = Composition.BuildSlots(random);
+            SpecialSlot = Array.IndexOf(kindOfSlot, MemoryCardKind.Special);
             sessionOfSlot = new int[total];
             slotOfSession = new int[deck.Count];
             for (int slot = 0, next = 0; slot < total; slot++)
             {
-                if (slot == SpecialSlot) { sessionOfSlot[slot] = -1; continue; }
+                if (kindOfSlot[slot] != MemoryCardKind.Normal) { sessionOfSlot[slot] = -1; continue; }
                 sessionOfSlot[slot] = next;
                 slotOfSession[next] = slot;
                 next++;
@@ -166,8 +203,12 @@ namespace Memora.Gameplay
                 bool used = i < total;
                 cards[i].gameObject.SetActive(used);
                 if (!used) continue;
-                if (i == SpecialSlot) cards[i].BindSpecial(special, i, owner);
-                else cards[i].Bind(Session.Cards[sessionOfSlot[i]], i, owner);
+                switch (kindOfSlot[i])
+                {
+                    case MemoryCardKind.Special: cards[i].BindSpecial(special, i, owner); break;
+                    case MemoryCardKind.Empty: cards[i].BindEmpty(i, owner); break;
+                    default: cards[i].Bind(Session.Cards[sessionOfSlot[i]], i, owner); break;
+                }
             }
             ApplyLayout(total);
             PairProgress?.Invoke(0, pairCount, null);
@@ -209,18 +250,40 @@ namespace Memora.Gameplay
 
         /// <summary>Grid slot showing a given MemorySession card.</summary>
         public int SlotOf(int sessionIndex) => sessionIndex >= 0 && sessionIndex < slotOfSession.Length ? slotOfSession[sessionIndex] : -1;
-        /// <summary>MemorySession card shown at a grid slot, -1 for the special card or an unused slot.</summary>
+        /// <summary>MemorySession card shown at a grid slot, -1 for an empty/special card or an unused slot.</summary>
         public int SessionIndexOf(int slot) => slot >= 0 && slot < sessionOfSlot.Length ? sessionOfSlot[slot] : -1;
 
         private bool CanInteract => isActiveAndEnabled && game != null && game.IsPlaying && Session != null
             && !completionSent && !locked && !IsResolving;
 
-        /// <summary>Selects the card at a grid slot: pairs go to MemorySession, the special card to its own event.</summary>
+        /// <summary>
+        /// Selects the card at a grid slot by its kind: pairs go to MemorySession, the special card to its own event,
+        /// and an empty card is simply revealed.
+        /// </summary>
         public bool TrySelect(int slot)
         {
             if (!CanInteract || slot < 0 || slot >= sessionOfSlot.Length) return false;
-            if (slot == SpecialSlot) return TryRevealSpecial();
-            return Session.TrySelect(sessionOfSlot[slot]);
+            switch (kindOfSlot[slot])
+            {
+                case MemoryCardKind.Special: return TryRevealSpecial();
+                case MemoryCardKind.Empty: return TryRevealEmpty(slot);
+                default: return Session.TrySelect(sessionOfSlot[slot]);
+            }
+        }
+
+        /// <summary>
+        /// Reveals an empty card once. It is not an attempt: no pair, no mismatch, no effect, no lock. A normal card
+        /// already face up stays selected, so the player simply goes on looking for its partner; two empty cards
+        /// never match each other because neither one ever reaches MemorySession. The card stays face up (and not
+        /// clickable) for the rest of the challenge.
+        /// </summary>
+        private bool TryRevealEmpty(int slot)
+        {
+            if (revealedEmpty.Contains(slot) || !cards[slot].RevealExtra()) return false;
+            revealedEmpty.Add(slot);
+            FeedbackChanged?.Invoke(EmptyCardFeedback);
+            EmptyRevealed?.Invoke(slot);
+            return true;
         }
 
         /// <summary>
@@ -229,7 +292,7 @@ namespace Memora.Gameplay
         /// </summary>
         private bool TryRevealSpecial()
         {
-            if (SpecialSlot < 0 || SpecialRevealed || !cards[SpecialSlot].RevealSpecial()) return false;
+            if (SpecialSlot < 0 || SpecialRevealed || !cards[SpecialSlot].RevealExtra()) return false;
             SpecialRevealed = true;
             locked = true;
             specialRemaining = cards[SpecialSlot].FlipSeconds + SpecialRevealHold;
@@ -250,9 +313,165 @@ namespace Memora.Gameplay
         /// </summary>
         public void Abort()
         {
+            StopShuffle();
             locked = true;
             completionSent = true;
             resolveRemaining = specialRemaining = 0f;
+        }
+
+        /// <summary>
+        /// "Embaralhamento": rearranges the cards still in play while the challenge stays locked (call it after the
+        /// special card was activated). Taking part: unmatched normal cards, hidden empty cards and a hidden special
+        /// card. Staying put: found pairs, revealed empty cards and the revealed special card. A single card waiting
+        /// for its partner is turned face down first, so no comparison ever waits on a card that moved.
+        /// The new slots are committed at once (the grid is always consistent, even if the animation is cut short);
+        /// the animation only shows the cards travelling there. Returns false when nothing can be shuffled.
+        /// </summary>
+        public bool BeginShuffle(int seed)
+        {
+            if (Session == null || completionSent || IsShuffling) return false;
+            Session.TryCancelSelection();
+            List<int> eligible = Enumerable.Range(0, kindOfSlot.Length).Where(CanShuffle).ToList();
+            LastShuffleCount = 0;
+            if (eligible.Count < 2) { ShuffleFinished?.Invoke(); return false; }
+            int[] target = CardShuffle.Plan(eligible.Select(Signature).ToList(), new System.Random(seed));
+
+            // Hierarchy order of every child, so the reading order can be restored after the moving cards were lifted.
+            Transform parent = cards[0].transform.parent;
+            shuffleSiblings = Enumerable.Range(0, parent.childCount).Select(parent.GetChild).ToArray();
+            var siblingOfSlot = new int[kindOfSlot.Length];
+            for (int slot = 0; slot < siblingOfSlot.Length; slot++) siblingOfSlot[slot] = cards[slot].transform.GetSiblingIndex();
+
+            var oldKind = (MemoryCardKind[])kindOfSlot.Clone();
+            var oldSession = (int[])sessionOfSlot.Clone();
+            var oldCards = (MemoryCardUI[])cards.Clone();
+            shuffleCards = new MemoryCardUI[eligible.Count];
+            shuffleFrom = new Vector2[eligible.Count];
+            shuffleTo = new Vector2[eligible.Count];
+            for (int i = 0; i < eligible.Count; i++)
+            {
+                int from = eligible[i], to = eligible[target[i]];
+                kindOfSlot[to] = oldKind[from];
+                sessionOfSlot[to] = oldSession[from];
+                if (oldSession[from] >= 0) slotOfSession[oldSession[from]] = to;
+                cards[to] = oldCards[from];
+                cards[to].SetIndex(to);
+                shuffleCards[i] = oldCards[from];
+                shuffleFrom[i] = Layout.Position(from);
+                shuffleTo[i] = Layout.Position(to);
+                if (from != to) LastShuffleCount++;
+            }
+            SpecialSlot = Array.IndexOf(kindOfSlot, MemoryCardKind.Special);
+            // Each slot keeps its place in the hierarchy; only the card occupying it changed.
+            foreach (int slot in Enumerable.Range(0, siblingOfSlot.Length)) shuffleSiblings[siblingOfSlot[slot]] = cards[slot].transform;
+
+            // The waiting card (if any) finishes flipping face down during the highlight, before anything moves.
+            shufflePrepare = Mathf.Max(ShufflePrepareSeconds, cards[0].FlipSeconds + .05f);
+            shuffleTime = 0f;
+            shuffleStage = ShuffleStage.Prepare;
+            return true;
+        }
+
+        private bool CanShuffle(int slot)
+        {
+            switch (kindOfSlot[slot])
+            {
+                case MemoryCardKind.Empty: return !revealedEmpty.Contains(slot);
+                case MemoryCardKind.Special: return slot == SpecialSlot && !SpecialRevealed;
+                default: return sessionOfSlot[slot] >= 0 && !Session.Cards[sessionOfSlot[slot]].IsMatched;
+            }
+        }
+
+        /// <summary>What a card shows once revealed: two copies of one pair look alike, so do two empty cards.</summary>
+        private string Signature(int slot)
+        {
+            switch (kindOfSlot[slot])
+            {
+                case MemoryCardKind.Empty: return "empty";
+                case MemoryCardKind.Special: return "special:" + SpecialType;
+                default: return "pair:" + Session.Cards[sessionOfSlot[slot]].Data.AssociationId;
+            }
+        }
+
+        private void StepShuffle(float dt)
+        {
+            shuffleTime += dt;
+            float scale = Layout.Scale;
+            switch (shuffleStage)
+            {
+                case ShuffleStage.Prepare:
+                {
+                    // The cards taking part light up and swell a little.
+                    float t = Mathf.Clamp01(shuffleTime / shufflePrepare);
+                    foreach (MemoryCardUI card in shuffleCards)
+                    {
+                        card.SetShuffleGlow(t);
+                        card.transform.localScale = Vector3.one * scale * (1f + .05f * UIMotion.EaseOutCubic(t));
+                    }
+                    if (t < 1f) return;
+                    // Moving cards travel above the ones that stay.
+                    foreach (MemoryCardUI card in shuffleCards) card.transform.SetAsLastSibling();
+                    NextShuffleStage(ShuffleStage.Move);
+                    return;
+                }
+                case ShuffleStage.Move:
+                {
+                    float t = Mathf.Clamp01(shuffleTime / ShuffleMoveSeconds);
+                    float eased = UIMotion.EaseInOutSine(t);
+                    float lift = Mathf.Sin(t * Mathf.PI);
+                    for (int i = 0; i < shuffleCards.Length; i++)
+                    {
+                        Vector2 from = shuffleFrom[i], to = shuffleTo[i], path = to - from;
+                        // A gentle curve, alternating sides so the cards do not all bend the same way.
+                        Vector2 side = path.sqrMagnitude > .01f ? new Vector2(-path.y, path.x).normalized : Vector2.zero;
+                        float bend = Mathf.Min(70f * scale, path.magnitude * .28f) * (i % 2 == 0 ? 1f : -1f);
+                        var rect = (RectTransform)shuffleCards[i].transform;
+                        rect.anchoredPosition = Vector2.LerpUnclamped(from, to, eased) + side * bend * lift;
+                        rect.localScale = Vector3.one * scale * (1.05f + .07f * lift);
+                    }
+                    if (t >= 1f) NextShuffleStage(ShuffleStage.Settle);
+                    return;
+                }
+                case ShuffleStage.Settle:
+                {
+                    // Landing: back to the normal size while the highlight fades.
+                    float t = Mathf.Clamp01(shuffleTime / ShuffleSettleSeconds);
+                    foreach (MemoryCardUI card in shuffleCards)
+                    {
+                        card.SetShuffleGlow(1f - t);
+                        card.transform.localScale = Vector3.one * scale * Mathf.Lerp(1.05f, 1f, UIMotion.EaseOutCubic(t));
+                    }
+                    if (t < 1f) return;
+                    StopShuffle();
+                    ShuffleFinished?.Invoke();
+                    return;
+                }
+            }
+        }
+
+        private void NextShuffleStage(ShuffleStage stage)
+        {
+            shuffleStage = stage;
+            shuffleTime = 0f;
+        }
+
+        /// <summary>Ends the shuffle animation at once: every card exactly in its slot, normal size, hierarchy restored.</summary>
+        private void StopShuffle()
+        {
+            if (shuffleStage == ShuffleStage.None) return;
+            shuffleStage = ShuffleStage.None;
+            for (int i = 0; i < shuffleCards.Length; i++)
+            {
+                if (shuffleCards[i] == null) continue;
+                var rect = (RectTransform)shuffleCards[i].transform;
+                rect.anchoredPosition = shuffleTo[i];
+                rect.localScale = new Vector3(Layout.Scale, Layout.Scale, 1f);
+                shuffleCards[i].SetShuffleGlow(0f);
+            }
+            for (int i = 0; i < shuffleSiblings.Length; i++)
+                if (shuffleSiblings[i] != null) shuffleSiblings[i].SetSiblingIndex(i);
+            shuffleCards = Array.Empty<MemoryCardUI>();
+            shuffleSiblings = Array.Empty<Transform>();
         }
 
         private void OnPair(MatchResolvedEvent result)
@@ -273,6 +492,8 @@ namespace Memora.Gameplay
         {
             if (game == null || !game.IsPlaying || Session == null || completionSent) return;
             float dt = Time.unscaledDeltaTime;
+            // Frozen with everything else while paused (this Update returns early when not playing).
+            if (IsShuffling) StepShuffle(dt);
             if (specialRemaining > 0f)
             {
                 specialRemaining = Mathf.Max(0f, specialRemaining - dt);

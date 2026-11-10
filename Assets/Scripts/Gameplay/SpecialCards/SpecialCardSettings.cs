@@ -6,7 +6,7 @@ namespace Memora.Gameplay
 {
     /// <summary>
     /// Central, Inspector-editable configuration of the special-card draw (lives on the GameManager of the
-    /// MenuSession prefab). Weights are relative: 30/30/40 means 30%, 30% and 40%.
+    /// MenuSession prefab). Weights are relative: 25/25/25/25 means 25% each, and 0 means never.
     /// </summary>
     [Serializable]
     public sealed class SpecialCardSettings
@@ -21,21 +21,27 @@ namespace Memora.Gameplay
         [Min(0)] public int maxSpecialHouses = 4;
         [Tooltip("Distância mínima entre duas casas especiais. 2 impede casas consecutivas.")]
         [Min(1)] public int minHouseGap = 2;
-        [Tooltip("Quantas vezes o mesmo tipo de carta pode aparecer em uma partida.")]
+        [Tooltip("Quantas vezes o mesmo tipo de carta pode aparecer em uma partida (relaxado se só houver um tipo permitido).")]
         [Min(1)] public int maxSameType = 2;
+        [Tooltip("Espalha as casas especiais pelas fases do tabuleiro (1-5, 6-10, 11-15) em vez de sorteá-las livremente.")]
+        public bool balanceAcrossPhases = true;
 
+        // Every effect is drawn with the same chance by default. A weight of zero removes an effect from the draw
+        // (its rules, look and saves stay supported).
         [Header("Pesos em partidas com 2 ou mais jogadores")]
-        [Min(0f)] public float skipTurnWeight = 30f;
-        [Min(0f)] public float backWeight = 30f;
-        [Min(0f)] public float forwardWeight = 40f;
+        [Min(0f)] public float skipTurnWeight = 25f;
+        [Min(0f)] public float backWeight = 25f;
+        [Min(0f)] public float forwardWeight = 25f;
+        [Min(0f)] public float shuffleWeight = 25f;
 
         [Header("Pesos em partidas solo (\"Passar a vez\" nunca aparece)")]
-        [Min(0f)] public float soloBackWeight = 50f;
-        [Min(0f)] public float soloForwardWeight = 50f;
+        [Min(0f)] public float soloBackWeight = 34f;
+        [Min(0f)] public float soloForwardWeight = 33f;
+        [Min(0f)] public float soloShuffleWeight = 33f;
 
-        /// <summary>Every effect this version knows, in a stable order (used by the weighted draw).</summary>
+        /// <summary>Every effect this version knows, in a stable order (used by the weighted draw and save validation).</summary>
         public static readonly SpecialCardType[] AllTypes =
-            { SpecialCardType.SkipTurn, SpecialCardType.BackOneHouse, SpecialCardType.ForwardOneHouse };
+            { SpecialCardType.SkipTurn, SpecialCardType.BackOneHouse, SpecialCardType.ForwardOneHouse, SpecialCardType.Shuffle };
 
         /// <summary>Relative weight of an effect in the given mode. Zero means "never drawn".</summary>
         public float WeightOf(SpecialCardType type, bool solo)
@@ -45,6 +51,7 @@ namespace Memora.Gameplay
                 case SpecialCardType.SkipTurn: return solo ? 0f : Sanitize(skipTurnWeight);
                 case SpecialCardType.BackOneHouse: return Sanitize(solo ? soloBackWeight : backWeight);
                 case SpecialCardType.ForwardOneHouse: return Sanitize(solo ? soloForwardWeight : forwardWeight);
+                case SpecialCardType.Shuffle: return Sanitize(solo ? soloShuffleWeight : shuffleWeight);
                 default: return 0f;
             }
         }

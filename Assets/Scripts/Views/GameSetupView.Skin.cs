@@ -104,9 +104,12 @@ namespace Memora.Views
             MemoraPanelStyle.Border(pill, MemoraPanelStyle.SoftBorder, 2f);
             UISkin.Style(countLabel, font, 40f, MemoraPanelStyle.Navy, TextAlignmentOptions.Center);
             countLabel.fontStyle = FontStyles.Bold;
+            countPill = pill;
             // With many players the team card is taller: the counter sits centred in the free space instead of
             // leaving a large gap below it (the spacers take no room when there is none to spare).
             CenterInFreeSpace(counterRow);
+            LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
+            FitCountPill();
 
             // ---- Team rows: blue number badge, rounded field, larger piece button with a "+" badge. ----
             foreach (TMP_InputField input in nameInputs) StyleRow(input, art, rounded, font);
@@ -118,6 +121,47 @@ namespace Memora.Views
             UISkin.Style(feedbackLabel, font, 22f, MemoraPanelStyle.SoftInk, TextAlignmentOptions.Center);
 
             StylePickerFrame(art, rounded, font);
+        }
+
+        // ---- Player count pill: as wide as the room between "–" and "+" allows, with real inner padding. ----
+        /// <summary>Visual distance between the pill and each round button.</summary>
+        private const float CountPillButtonGap = 14f;
+        /// <summary>Free space between the pill's edges and the text, on each side.</summary>
+        private const float CountPillPadding = 22f;
+        private const float CountPillMinWidth = 260f, CountPillMaxWidth = 300f, CountMinFontSize = 34f;
+        private Image countPill;
+        /// <summary>Label width the pill was last fitted to (the real width only exists after the first layout pass).</summary>
+        private float fittedCountRoom = -1f;
+
+        /// <summary>Re-fits the pill as soon as the layout gives the label its real width (and on any later resize).</summary>
+        private void LateUpdate()
+        {
+            if (countPill != null && Mathf.Abs(countLabel.rectTransform.rect.width - fittedCountRoom) > .5f) FitCountPill();
+        }
+
+        /// <summary>
+        /// Sizes the count pill from the space the layout gives the label (so it never reaches the "–"/"+" buttons)
+        /// and keeps the text inside it with padding on both sides: "1 jogador" up to "6 jogadores" stay on one line
+        /// and away from the edges; the longest ones shrink slightly (never below 34) instead of touching them.
+        /// Safe to call again (the room only exists once the layout has run).
+        /// </summary>
+        private void FitCountPill()
+        {
+            if (countPill == null || countLabel == null) return;
+            var counterRow = (RectTransform)countLabel.transform.parent;
+            float spacing = counterRow.TryGetComponent(out HorizontalLayoutGroup row) ? row.spacing : 0f;
+            float room = countLabel.rectTransform.rect.width;
+            if (room <= 1f) return;
+            fittedCountRoom = room;
+            float width = Mathf.Clamp(room + 2f * (spacing - CountPillButtonGap), CountPillMinWidth, Mathf.Min(CountPillMaxWidth, room + 2f * spacing));
+            countPill.rectTransform.sizeDelta = new Vector2(width, countPill.rectTransform.sizeDelta.y);
+            // The pill is centred on the row; the label may be a little wider than the pill, so its text box is
+            // inset by that difference plus the padding.
+            float inset = Mathf.Max(0f, (room - width) * .5f) + CountPillPadding;
+            countLabel.margin = new Vector4(inset, 0f, inset, 0f);
+            countLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            countLabel.overflowMode = TextOverflowModes.Overflow;
+            countLabel.fontSizeMin = CountMinFontSize;
         }
 
         private static void CenterInFreeSpace(RectTransform element)

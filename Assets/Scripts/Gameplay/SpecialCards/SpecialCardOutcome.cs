@@ -8,7 +8,7 @@ namespace Memora.Gameplay
         public int PlayerIndex { get; }
         public int FromHouse { get; }
         public int ToHouse { get; }
-        /// <summary>The challenge is over: "Passar a vez" or an arrival caused by "Avance uma casa".</summary>
+        /// <summary>The challenge is over: "Passar a vez", "Volte uma casa" or an arrival caused by "Avance uma casa".</summary>
         public bool EndsChallenge { get; }
         /// <summary>The player reached house 15 through the card.</summary>
         public bool Arrived { get; }

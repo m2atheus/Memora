@@ -49,6 +49,7 @@ namespace Memora.Gameplay
         public string HouseText => houseText;
         public string ActivePlayerText => activePlayerLabel.text;
         public string RoundStatusText => statusLabel != null ? statusLabel.text : string.Empty;
+        public string ChallengeFeedbackText => challengeFeedback != null ? challengeFeedback.text : string.Empty;
 
         private void Awake()
         {

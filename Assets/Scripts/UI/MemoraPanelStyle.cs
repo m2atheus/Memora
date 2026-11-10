@@ -84,7 +84,13 @@ namespace Memora.UI
             PlaceSparkles(title);
         }
 
-        /// <summary>Keeps the header sparkles hugging the title; call again whenever the title text changes.</summary>
+        /// <summary>Minimum free space between the lettering (outline included) and the inner edge of a sparkle.</summary>
+        public const float SparkleClearance = 14f;
+
+        /// <summary>
+        /// Keeps the header sparkles hugging the title, never on its letters; call again whenever the title text
+        /// changes, ideally once the title is active (a closed modal cannot measure its text reliably).
+        /// </summary>
         public static void PlaceSparkles(TMP_Text title)
         {
             Transform panel = title.transform.parent;
@@ -94,10 +100,33 @@ namespace Memora.UI
             if (left == null || right == null) return;
             Image image = left.GetComponent<Image>();
             float scale = image != null && image.sprite != null ? left.sizeDelta.x / image.sprite.rect.width : 1f;
-            float half = Mathf.Min(title.rectTransform.sizeDelta.x, title.GetPreferredValues(title.text).x) * .5f;
-            float x = half + SparkleGap * scale, y = -(TitleDepth + 5f) * scale;
+            float half = TitleHalfWidth(title);
+            // The approved gap, but never less than the sparkle's own half width plus a clear margin.
+            float x = half + Mathf.Max(SparkleGap * scale, left.sizeDelta.x * .5f + SparkleClearance * scale);
+            float y = -(TitleDepth + 5f) * scale;
             left.anchoredPosition = new Vector2(-x, y);
             right.anchoredPosition = new Vector2(x, y);
+        }
+
+        /// <summary>
+        /// Half of the width the title really draws: measured on its generated mesh when active (auto-size applied),
+        /// plus its outline; an inactive title falls back to its preferred width, and to the full label width when
+        /// even that is unavailable, so the sparkles move out rather than onto the text.
+        /// </summary>
+        private static float TitleHalfWidth(TMP_Text title)
+        {
+            float limit = title.rectTransform.sizeDelta.x;
+            float width = 0f;
+            if (title.isActiveAndEnabled && !string.IsNullOrEmpty(title.text))
+            {
+                title.ForceMeshUpdate();
+                width = title.textBounds.size.x;
+            }
+            if (!(width > 1f) || float.IsInfinity(width)) width = title.GetPreferredValues(title.text).x;
+            if (!(width > 1f) || float.IsInfinity(width) || float.IsNaN(width)) width = limit;
+            // The thick outline (and its soft underlay) reaches a little beyond the glyphs.
+            float outline = title.outlineWidth * title.fontSize * .25f;
+            return Mathf.Min(width + 2f * outline, limit) * .5f;
         }
 
         /// <summary>
