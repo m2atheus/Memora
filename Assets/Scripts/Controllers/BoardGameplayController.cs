@@ -8,15 +8,21 @@ using UnityEngine;
 namespace Memora.Controllers
 {
     /// <summary>
-    /// Scene flow for individual turns: the active player solves their own challenge, only their piece moves,
-    /// the logical advance is committed after the animation, then the turn passes to the next player who has
-    /// not arrived. The same flow serves solo matches (a one-player turn list).
+    /// Scene flow with the classic memory-game turns. The active player plays their own challenge: a pair found keeps
+    /// the turn; a wrong pair (or an empty card) passes it to the next player who has not arrived, once the cards are
+    /// face down again; completing every pair moves only their piece one house (committed after the animation) and
+    /// they keep playing at the new house. Each player's unfinished challenge is kept as it was and resumed when their
+    /// turn comes back, also after save and continue. Solo is the same flow with nobody to pass the turn to.
     /// </summary>
     public sealed class BoardGameplayController : MonoBehaviour, IMenuScreen
     {
         private const float FirstRoundDelay = 1f;
         private const float NextRoundDelay = .25f;
         private const float TurnBannerSeconds = 1.6f;
+        /// <summary>Short "Quase! Agora é a vez de..." beat between two players.</summary>
+        private const float PassTurnBannerSeconds = 1.35f;
+        /// <summary>Time to read "Nada por aqui!" before an empty card hands the turn over.</summary>
+        private const float EmptyCardReadSeconds = .7f;
         /// <summary>Time to read a special card's message before its effect plays out.</summary>
         private const float SpecialMessageSeconds = 1.9f;
         /// <summary>Shorter beat before a shuffle: the cards themselves show what is happening.</summary>
@@ -26,6 +32,8 @@ namespace Memora.Controllers
         [SerializeField] private GameplayUI ui;
         private MenuSession session;
         private bool transitioning;
+        /// <summary>Player whose challenge is on the grid and still open (null once it is completed or discarded).</summary>
+        private PlayerData challengeOwner;
         public BoardPathView BoardView => boardView;
         public MemoryChallenge Challenge => challenge;
         public GameplayUI UI => ui;
@@ -40,7 +48,10 @@ namespace Memora.Controllers
             challenge.Completed += OnChallengeCompleted;
             challenge.FeedbackChanged += ui.SetChallengeFeedback;
             challenge.PairProgress += ui.SetPairProgress;
+            challenge.PairProgress += OnPairProgress;
             challenge.SpecialRevealedEvent += OnSpecialRevealed;
+            challenge.MismatchHidden += OnMismatchHidden;
+            challenge.EmptyRevealed += OnEmptyRevealed;
         }
         private void OnDisable()
         {
@@ -52,7 +63,10 @@ namespace Memora.Controllers
             challenge.Completed -= OnChallengeCompleted;
             challenge.FeedbackChanged -= ui.SetChallengeFeedback;
             challenge.PairProgress -= ui.SetPairProgress;
+            challenge.PairProgress -= OnPairProgress;
             challenge.SpecialRevealedEvent -= OnSpecialRevealed;
+            challenge.MismatchHidden -= OnMismatchHidden;
+            challenge.EmptyRevealed -= OnEmptyRevealed;
         }
         public void Initialize(MenuSession source)
         {
@@ -98,18 +112,106 @@ namespace Memora.Controllers
             transitioning = true;
             yield return WaitWhilePlaying(delay);
             GameManager game = session.Game;
+            PlayerData player = game.Turns.ActivePlayer;
+            // The player's own unfinished challenge, if any, comes back exactly as it was left.
+            SavedChallenge saved = null;
+            bool resume = player != null && game.TryGetChallengeState(player.Id, out saved);
             // Only one challenge at a time, always owned by the active player.
-            if (!game.Turns.TryBeginChallenge()) { transitioning = false; yield break; }
+            if (!game.Turns.TryBeginChallenge(resume ? saved.house : 0)) { transitioning = false; yield break; }
+            challengeOwner = player;
             RefreshTurnVisuals();
             ui.HideTurnBanner();
-            ui.SetBoardHint(game.Turns.IsSolo ? "Seu desafio está pronto!" : $"Vez de {game.Turns.ActivePlayer.DisplayName}. A equipe pode ajudar!");
             ui.SetRoundStatus("Desafio em andamento");
             ui.ShowChallenge(game);
-            // The house's special card (if still unused) hides among the pairs; it is consumed only when revealed.
-            // Houses 1-5 use the educational identical pairs; the house decides, not the player.
-            challenge.Begin(game, game.Turns.ChallengePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo, game.PendingSpecialCard, game.Turns.ChallengeHouse);
+            bool restored = resume && challenge.TryRestore(game, saved, game.Turns.IsSolo);
+            if (!restored)
+            {
+                // A record that can no longer be rebuilt (e.g. a card removed from the game) gives way to a new deal.
+                if (resume) game.ClearChallengeState(player.Id);
+                // The player's own special card (if still unused) hides among the pairs; it is consumed only when
+                // revealed. Houses 1-5 use the educational identical pairs; the house decides, not the player.
+                challenge.Begin(game, game.Turns.ChallengePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo, game.PendingSpecialCard, game.Turns.ChallengeHouse);
+            }
+            ui.SetBoardHint(game.Turns.IsSolo ? (restored ? "Continue o seu desafio!" : "Seu desafio está pronto!")
+                : restored ? $"{player.DisplayName}, continue de onde parou! Acertou, continua jogando."
+                : $"Vez de {player.DisplayName}. Acertou, continua jogando!");
             ui.FitChallenge(challenge.GridSize);
+            // Kept at once, so this exact grid is what the player finds after the turn comes back or a continue.
+            StoreActiveChallenge();
             transitioning = false;
+        }
+
+        /// <summary>Keeps the open challenge of its owner (grid, found pairs, used extra cards) in the match state.</summary>
+        private void StoreActiveChallenge()
+        {
+            if (session == null || challengeOwner == null || challenge.Session == null) return;
+            session.Game.StoreChallengeState(challenge.Capture(challengeOwner.Id));
+        }
+
+        /// <summary>Stores the open challenge, then writes the checkpoint.</summary>
+        private void SaveProgress()
+        {
+            StoreActiveChallenge();
+            if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+        }
+
+        /// <summary>Every pair found is saved right away (the last one is saved by the completion itself).</summary>
+        private void OnPairProgress(int found, int total, bool? match)
+        {
+            if (match == true && found < total && session != null && !transitioning && challengeOwner != null) SaveProgress();
+        }
+
+        /// <summary>
+        /// A wrong pair is face down again: with another player able to play, the turn passes (the found pairs stay);
+        /// alone (solo, or everyone else arrived) the player simply tries again.
+        /// </summary>
+        private void OnMismatchHidden()
+        {
+            if (transitioning || session == null || !session.Game.IsPlaying || challenge.IsLocked || challengeOwner == null) return;
+            if (!session.Game.Turns.CanPassTurn) return;
+            StartCoroutine(PassTurnAfterAttempt(false));
+        }
+
+        /// <summary>An empty card ends the attempt: the turn passes when someone else can play (solo keeps trying).</summary>
+        private void OnEmptyRevealed(int slot)
+        {
+            if (transitioning || session == null || challengeOwner == null || !session.Game.Turns.CanPassTurn) return;
+            PlayerData next = session.Game.Players.Players[session.Game.Turns.NextUnfinished(session.Game.Turns.ActiveIndex)];
+            ui.SetChallengeFeedback($"Nada por aqui! Agora é a vez de {next.DisplayName}.");
+            StartCoroutine(PassTurnAfterAttempt(true));
+        }
+
+        /// <summary>
+        /// Ends the active turn without any advance. Input stops at once; the challenge is stored exactly as it is
+        /// (a single waiting card is turned back first) and the next player's own challenge opens after a short
+        /// "Quase! Agora é a vez de ..." banner with their character.
+        /// </summary>
+        private IEnumerator PassTurnAfterAttempt(bool emptyCard)
+        {
+            transitioning = true;
+            challenge.Suspend();
+            GameManager game = session.Game;
+            if (emptyCard)
+            {
+                // Let the empty card finish flipping and be read; a normal card waiting for its pair goes face down.
+                while (challenge.IsResolving) yield return null;
+                yield return WaitWhilePlaying(EmptyCardReadSeconds);
+                if (challenge.CancelPendingSelection())
+                    while (challenge.IsResolving) yield return null;
+            }
+            StoreActiveChallenge();
+            challengeOwner = null;
+            if (!game.TryEndTurn()) { transitioning = false; yield break; }
+            if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+            PlayerData next = game.Turns.ActivePlayer;
+            ui.HideChallenge();
+            RefreshTurnVisuals();
+            ui.SetRoundStatus("Sua vez está chegando!");
+            ui.SetBoardHint($"Agora é a vez de {next.DisplayName}!");
+            ui.ShowTurnBanner(emptyCard ? "Nada por aqui!" : "Quase!", $"Agora é a vez de {next.DisplayName}!", next);
+            yield return WaitWhilePlaying(PassTurnBannerSeconds);
+            ui.HideTurnBanner();
+            yield return OpenNextRound(NextRoundDelay);
         }
 
         /// <summary>
@@ -127,6 +229,10 @@ namespace Memora.Controllers
                 return;
             }
             transitioning = true;
+            // "Passar a vez" keeps the challenge for the player's next turn, like the effects that let them go on;
+            // "Volte uma casa" (or an arrival) ends it, and the rules already dropped it.
+            if (outcome.Type == SpecialCardType.SkipTurn || !outcome.EndsChallenge) StoreActiveChallenge();
+            if (outcome.EndsChallenge) challengeOwner = null;
             if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
             StartCoroutine(ResolveSpecial(outcome));
         }
@@ -151,6 +257,8 @@ namespace Memora.Controllers
                 while (challenge.IsShuffling) yield return null;
                 ui.SetRoundStatus("Desafio em andamento");
                 challenge.ResumeAfterSpecial("As cartas mudaram de lugar! Continue procurando os pares.");
+                // The new places are what the player finds later, too.
+                SaveProgress();
                 transitioning = false;
                 yield break;
             }
@@ -158,7 +266,7 @@ namespace Memora.Controllers
 
             if (outcome.Type == SpecialCardType.SkipTurn)
             {
-                // The unfinished challenge is discarded; the next player starts a fresh one. No piece moves.
+                // The turn ends; the challenge (with its found pairs) waits for this player's next turn. No piece moves.
                 ui.HideChallenge();
                 RefreshTurnVisuals();
                 ui.SetRoundStatus("Sua vez está chegando!");
@@ -232,6 +340,8 @@ namespace Memora.Controllers
             GameManager game = session.Game;
             int moverIndex = game.Turns.ActiveIndex;
             PlayerData mover = game.Turns.ActivePlayer;
+            // Completed: nothing to keep (the rules drop it on commit and deal the next house's challenge).
+            challengeOwner = null;
             ui.HideChallenge();
             ui.SetRoundStatus("Peça avançando...");
             ui.SetBoardHint(game.Turns.IsSolo ? "Desafio concluído! Sua peça avança." : $"Desafio concluído! {mover.DisplayName} avança uma casa.");
@@ -260,17 +370,31 @@ namespace Memora.Controllers
             yield return ShowTurnTransition(mover, game.Journey.IsPlayerFinished(moverIndex));
             yield return OpenNextRound(NextRoundDelay);
         }
+        /// <summary>
+        /// After a completed challenge: the same player goes on at the new house (success keeps the turn), unless
+        /// they arrived, in which case the next player who has not arrived takes over.
+        /// </summary>
         private IEnumerator ShowTurnTransition(PlayerData mover, bool moverArrived)
         {
             GameManager game = session.Game;
             PlayerData next = game.Turns.ActivePlayer;
+            bool keepsTurn = next != null && next.Id == mover.Id;
             RefreshTurnVisuals();
-            ui.SetRoundStatus(game.Turns.IsSolo ? "Próximo desafio a caminho" : "Sua vez está chegando!");
-            if (game.Turns.IsSolo)
-                ui.ShowTurnBanner("Desafio concluído!", "Prepare-se para o próximo desafio!", next);
+            if (keepsTurn)
+            {
+                int house = game.Turns.ActiveHouse;
+                ui.SetRoundStatus("Próximo desafio a caminho");
+                ui.SetBoardHint(game.Turns.IsSolo ? $"Desafio concluído! Agora, o desafio da casa {house}."
+                    : $"Desafio concluído! {mover.DisplayName} continua jogando na casa {house}.");
+                ui.ShowTurnBanner("Desafio concluído!", game.Turns.IsSolo ? $"Continue: desafio da casa {house}!"
+                    : $"{mover.DisplayName}, continue jogando na casa {house}!", next);
+            }
             else
+            {
+                ui.SetRoundStatus("Sua vez está chegando!");
                 ui.ShowTurnBanner(moverArrived ? $"{mover.DisplayName} chegou ao fim!" : "Desafio concluído!",
                     $"Agora é a vez de {next.DisplayName}!", next);
+            }
             yield return WaitWhilePlaying(TurnBannerSeconds);
             ui.HideTurnBanner();
         }
@@ -323,6 +447,8 @@ namespace Memora.Controllers
             if (session == null || session.Loader.IsLoading) return;
             // A solved challenge whose piece is still walking keeps its advance instead of losing it.
             session.Game.TryCommitPendingAdvance();
+            // The open challenge (found pairs, card places) is resumed exactly as it is when the match continues.
+            StoreActiveChallenge();
             if (!session.TrySaveProgress(out string error)) { ShowError(error); return; }
             if (!session.TryReturnToMenu(out error)) ShowError(error);
         }

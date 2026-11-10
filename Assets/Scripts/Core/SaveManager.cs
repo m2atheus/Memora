@@ -140,6 +140,14 @@ namespace Memora.Core
                 foreach (SpecialCardEvent item in events)
                     if (!data.players.Exists(player => player != null && player.id == item.PlayerId)) return false;
             }
+            // Unfinished challenges: well formed, one per player at most, owned by a player of this save.
+            if (data.challenges != null)
+            {
+                var owners = new HashSet<string>(StringComparer.Ordinal);
+                foreach (SavedChallenge challenge in data.challenges)
+                    if (!ChallengeRecords.IsValid(challenge) || !owners.Add(challenge.player)
+                        || !data.players.Exists(player => player != null && player.id == challenge.player)) return false;
+            }
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var characters = new HashSet<string>(StringComparer.Ordinal);
             foreach (SavedPlayerData player in data.players)

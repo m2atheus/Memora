@@ -38,7 +38,66 @@ namespace Memora.Core
             => Turns.Phase == TurnPhase.Challenge && Turns.ActivePlayer != null
                 && SpecialCards.TryGetPending(Turns.ActivePlayer.Id, Turns.ChallengeHouse, Turns.CanSkipTurn, Turns.CanRetreat, out SpecialCardType type)
                 ? type : SpecialCardType.None;
+        /// <summary>Each player's unfinished challenge (keyed by player id), resumed when their turn comes back.</summary>
+        private readonly Dictionary<string, SavedChallenge> challengeStates = new Dictionary<string, SavedChallenge>(System.StringComparer.Ordinal);
         public bool IsPlaying => StateMachine.CurrentState == GameState.Playing;
+
+        /// <summary>Unfinished challenges in roster order (what the save stores).</summary>
+        public IReadOnlyList<SavedChallenge> ChallengeStates
+        {
+            get
+            {
+                var list = new List<SavedChallenge>();
+                foreach (PlayerData player in Players.Players)
+                    if (challengeStates.TryGetValue(player.Id, out SavedChallenge state)) list.Add(state);
+                return list;
+            }
+        }
+
+        public bool TryGetChallengeState(string playerId, out SavedChallenge state)
+        {
+            state = null;
+            return !string.IsNullOrEmpty(playerId) && challengeStates.TryGetValue(playerId, out state);
+        }
+
+        /// <summary>Keeps a player's unfinished challenge (only valid records of players of this match).</summary>
+        public bool StoreChallengeState(SavedChallenge state)
+        {
+            if (!ChallengeRecords.IsValid(state) || !IsRosterPlayer(state.player)) return false;
+            challengeStates[state.player] = state;
+            return true;
+        }
+
+        public void ClearChallengeState(string playerId)
+        {
+            if (!string.IsNullOrEmpty(playerId)) challengeStates.Remove(playerId);
+        }
+
+        /// <summary>
+        /// Continue: replaces every unfinished challenge with the saved ones. Invalid records, or records of players
+        /// who are not in this match, are ignored (those players simply get a new challenge). Returns how many were kept.
+        /// </summary>
+        public int RestoreChallengeStates(IEnumerable<SavedChallenge> saved)
+        {
+            challengeStates.Clear();
+            if (saved == null) return 0;
+            foreach (SavedChallenge state in saved)
+                if (state != null && !challengeStates.ContainsKey(state.player ?? string.Empty)) StoreChallengeState(state);
+            return challengeStates.Count;
+        }
+
+        private bool IsRosterPlayer(string playerId)
+        {
+            foreach (PlayerData player in Players.Players)
+                if (player.Id == playerId) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// A wrong pair (or an empty card) ends the active player's turn: no advance, their challenge is kept as it
+        /// is (the caller stores it first), and the next player who has not arrived plays.
+        /// </summary>
+        public bool TryEndTurn() => !isChangingFlow && IsPlaying && Turns.TryEndTurn();
         public int SessionVersion { get; private set; }
         public IReadOnlyList<LevelDefinition> ConfiguredLevels => levelSequence.AsReadOnly();
 
@@ -99,6 +158,7 @@ namespace Memora.Core
                 Scores.AddPoints(score);
                 Journey.Configure(roster.Count);
                 Turns.Reset();
+                challengeStates.Clear();
                 // A different, individual distribution for every player of every new match; a continued match replaces
                 // it with the saved one.
                 var playerIds = new List<string>();
@@ -159,7 +219,12 @@ namespace Memora.Core
             Scores.AddPoints(points);
             // Special cards are optional: a card left hidden when the pairs were found has no effect, and that
             // player's opportunity at this house is over (only theirs; an activated card stays activated).
-            if (playerId != null) SpecialCards.TryExpire(playerId, house);
+            if (playerId != null)
+            {
+                SpecialCards.TryExpire(playerId, house);
+                // The challenge is done: the next one is dealt for the new house.
+                ClearChallengeState(playerId);
+            }
             return true;
         }
 
@@ -178,6 +243,9 @@ namespace Memora.Core
             if (!Turns.TryApplySpecialCard(type, out outcome)) return false;
             // Only the player who revealed it: another player's card on the same house stays available.
             SpecialCards.TryConsume(playerId, house);
+            // "Volte uma casa" (and an arrival through "Avance uma casa") ends the challenge itself: the player gets
+            // a new one next time. "Passar a vez" only ends the turn: the caller keeps the challenge for later.
+            if (outcome.Type == SpecialCardType.BackOneHouse || outcome.Arrived) ClearChallengeState(playerId);
             return true;
         }
 
@@ -208,6 +276,8 @@ namespace Memora.Core
             Journey.Restore(houses);
             Players.TrySetTurn(activePlayer);
             Turns.Reset();
+            // Saved challenges are restored separately (RestoreChallengeStates), after the board.
+            challengeStates.Clear();
             if (specialCards != null) SpecialCards.TryRestore(specialCards);
             else
                 for (int i = 0; i < Players.Players.Count; i++) SpecialCards.ExpireBehind(Players.Players[i].Id, houses[i]);

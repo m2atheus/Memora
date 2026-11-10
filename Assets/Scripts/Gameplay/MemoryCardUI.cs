@@ -118,6 +118,29 @@ namespace Memora.Gameplay
             model = source;
             model.Changed += Changed;
             ResetState(index, owner, model.IsFaceUp);
+            // A pair found earlier (resumed challenge) is shown found at once: badge and glow, no celebration.
+            if (model.IsMatched)
+            {
+                wasMatched = true;
+                badge.gameObject.SetActive(true);
+                badge.transform.localScale = Vector3.one;
+                if (Illustrated) glow.color = MatchGlowGreen;
+                button.interactable = false;
+            }
+        }
+
+        /// <summary>
+        /// An empty or special card already used in a resumed challenge: face up at once, without a flip, a
+        /// celebration or an effect, and not clickable.
+        /// </summary>
+        public void ShowRevealed()
+        {
+            if (!IsExtra) return;
+            extraFaceUp = true;
+            displayedFace = true;
+            flipTime = 0f;
+            specialCelebrated = false;
+            Paint();
         }
 
         /// <summary>Binds a special card. It starts face down and is never part of a pair.</summary>

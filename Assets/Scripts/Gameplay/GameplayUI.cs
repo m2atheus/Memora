@@ -121,9 +121,10 @@ namespace Memora.Gameplay
             TurnController turns = game.Turns;
             solo = turns.IsSolo;
             PlayerData active = turns.ActivePlayer;
-            challengeTitle.text = "Desafio da casa " + turns.ActiveHouse;
+            // The challenge's own house and pairs (a resumed challenge keeps them even if a card moved the piece).
+            challengeTitle.text = "Desafio da casa " + turns.ChallengeHouse;
             // Short instruction; the name appears once (the HUD steps back while the challenge is open).
-            string pairs = turns.ActivePairCount == 1 ? "o par" : $"os {turns.ActivePairCount} pares";
+            string pairs = turns.ChallengePairCount == 1 ? "o par" : $"os {turns.ChallengePairCount} pares";
             challengeInstructions.text = solo
                 ? $"Encontre {pairs} para avançar!"
                 : $"{active.DisplayName}, encontre {pairs} para avançar!";
@@ -131,7 +132,7 @@ namespace Memora.Gameplay
             if (ribbon != null) ribbon.color = active.Color;
             if (ribbonPortrait != null) ribbonPortrait.sprite = catalog.GetSprite(active.CharacterId);
             shownPairs = -1;
-            SetPairProgress(0, turns.ActivePairCount, null);
+            SetPairProgress(0, turns.ChallengePairCount, null);
             pendingMood = FeedbackMood.Neutral;
             if (challengeModal != null) challengeModal.Show();
             else challengeOverlay.SetActive(true);

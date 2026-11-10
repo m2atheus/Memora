@@ -160,6 +160,8 @@ namespace Memora.Core
                     gameManager.TryReturnToMenu();
                     return false;
                 }
+                // Each player's unfinished challenge comes back exactly as it was left (never redealt).
+                gameManager.RestoreChallengeStates(result.Data.challenges);
             }
             if (!gameManager.TryStartPlaying()) { error = "Não foi possível retomar a partida."; return false; }
             newGamePending = false;
@@ -187,12 +189,17 @@ namespace Memora.Core
 
         public bool TrySaveProgress(out string error) => TrySaveLevelStart(out error);
 
-        private SaveData CaptureLevelStart() => gameManager.Levels.CurrentLevel.SceneName == BoardGameplayScene
-            ? SaveData.CreateBoardCheckpoint(gameManager.Levels.CurrentLevel.Id, gameManager.Levels.CurrentIndex,
+        private SaveData CaptureLevelStart()
+        {
+            if (gameManager.Levels.CurrentLevel.SceneName != BoardGameplayScene)
+                return SaveData.CreateLevelStart(gameManager.Levels.CurrentLevel.Id,
+                    gameManager.Levels.CurrentIndex, gameManager.Scores.Score, gameManager.Players.Players);
+            SaveData data = SaveData.CreateBoardCheckpoint(gameManager.Levels.CurrentLevel.Id, gameManager.Levels.CurrentIndex,
                 gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.Houses,
-                gameManager.Players.CurrentPlayerIndex, gameManager.SpecialCards.ToSaved())
-            : SaveData.CreateLevelStart(gameManager.Levels.CurrentLevel.Id,
-                gameManager.Levels.CurrentIndex, gameManager.Scores.Score, gameManager.Players.Players);
+                gameManager.Players.CurrentPlayerIndex, gameManager.SpecialCards.ToSaved());
+            data.challenges = new List<SavedChallenge>(gameManager.ChallengeStates);
+            return data;
+        }
 
         private int FindLevel(string id)
         {
