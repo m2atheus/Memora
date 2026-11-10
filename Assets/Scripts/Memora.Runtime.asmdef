@@ -1,0 +1,5 @@
+{
+  "name": "Memora.Runtime",
+  "rootNamespace": "Memora",
+  "references": ["UnityEngine.UI", "Unity.TextMeshPro"]
+}

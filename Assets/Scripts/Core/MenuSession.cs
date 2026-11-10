@@ -1,0 +1,188 @@
+using System.Collections.Generic;
+using Memora.Levels;
+using Memora.Models;
+using Memora.Multiplayer;
+using Memora.UI;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Memora.Core
+{
+    /// <summary>Scene-local composition persisted by its prefab. No singleton or global lookup.</summary>
+    [DisallowMultipleComponent, RequireComponent(typeof(GameManager), typeof(SceneLoader))]
+    public sealed class MenuSession : MonoBehaviour
+    {
+        public const string MainMenuScene = "MainMenu";
+        public const string SetupScene = "GameSetup";
+        public const string BoardGameplayScene = "BoardGameplay";
+        [SerializeField] private GameManager gameManager;
+        [SerializeField] private SceneLoader loader;
+        private IMenuScreen currentScreen;
+        private bool newGamePending;
+        private bool overwriteAuthorized;
+
+        public GameManager Game => gameManager;
+        public SceneLoader Loader => loader;
+        public SaveManager Saves { get; private set; }
+
+        public void ConfigurePersistence(SaveManager source)
+        {
+            if (currentScreen != null) throw new System.InvalidOperationException("Configure persistence before binding a screen.");
+            Saves = source ?? throw new System.ArgumentNullException(nameof(source));
+        }
+
+        private void Awake()
+        {
+            if (gameManager == null) gameManager = GetComponent<GameManager>();
+            if (loader == null) loader = GetComponent<SceneLoader>();
+            Saves = new SaveManager(Application.persistentDataPath);
+            DontDestroyOnLoad(gameObject);
+            loader.SceneOpened += OnSceneOpened;
+            loader.LoadFailed += OnLoadFailed;
+        }
+
+        private void OnDestroy()
+        {
+            if (loader == null) return;
+            loader.SceneOpened -= OnSceneOpened;
+            loader.LoadFailed -= OnLoadFailed;
+        }
+
+        private void OnLoadFailed(string message) => currentScreen?.ShowError(message);
+
+        private void OnSceneOpened(Scene scene)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                if (root.TryGetComponent(out MenuSceneEntry entry))
+                {
+                    BindScreen(entry);
+                    return;
+                }
+            }
+        }
+
+        public void BindScreen(MenuSceneEntry entry)
+        {
+            currentScreen = entry.Screen;
+            entry.Bind(this);
+        }
+
+        public bool TryBeginNewGame(bool confirmedOverwrite, out string error)
+        {
+            if (loader.IsLoading) { error = "Aguarde um instante."; return false; }
+            SaveLoadResult existing = Saves.Load();
+            if (existing.Status != SaveStatus.Missing && !confirmedOverwrite)
+            {
+                error = "Confirme antes de substituir o progresso salvo.";
+                return false;
+            }
+            if (!loader.CanLoad(SetupScene) || !gameManager.TryBeginPreparation())
+            {
+                error = "Não foi possível abrir a preparação da partida.";
+                return false;
+            }
+            newGamePending = true;
+            overwriteAuthorized = confirmedOverwrite;
+            if (loader.TryLoad(SetupScene, out error)) return true;
+            gameManager.TryReturnToMenu();
+            newGamePending = false;
+            return false;
+        }
+
+        public bool TryStartNewGame(int count, IReadOnlyList<string> names, out string error)
+            => TryStartNewGame(count, names, PlayerCharacters.Ids, out error);
+
+        public bool TryStartNewGame(int count, IReadOnlyList<string> names, IReadOnlyList<string> characterIds, out string error)
+        {
+            error = "Volte ao menu e escolha Novo Jogo para preparar sua equipe.";
+            if (!newGamePending || loader.IsLoading) return false;
+            if (!PlayerSetup.TryCreate(count, names, characterIds, out List<PlayerData> roster, out error)) return false;
+            IReadOnlyList<LevelDefinition> sequence = gameManager.ConfiguredLevels;
+            if (sequence.Count == 0 || sequence[0] == null || !loader.CanLoad(sequence[0].SceneName))
+            {
+                error = "O primeiro nível ainda não está disponível.";
+                return false;
+            }
+            if (!gameManager.TryPrepareGame(roster, out error)) return false;
+            SaveData checkpoint = CaptureLevelStart();
+            if (!Saves.TrySave(checkpoint, overwriteAuthorized, out error)) return false;
+            if (!gameManager.TryStartPlaying()) { error = "Não foi possível iniciar a partida."; return false; }
+            newGamePending = false;
+            return loader.TryLoad(gameManager.Levels.CurrentLevel.SceneName, out error);
+        }
+
+        public SaveLoadResult ReadAvailableSave()
+        {
+            SaveLoadResult result = Saves.Load();
+            if (!result.IsValid) return result;
+            int index = FindLevel(result.Data.currentLevelId);
+            if (index < 0 || index != result.Data.completedLevels)
+                return new SaveLoadResult(SaveStatus.Incompatible, null, "O nível salvo não está disponível nesta versão do jogo.");
+            LevelDefinition level = gameManager.ConfiguredLevels[index];
+            if (!level.TryValidate(out _) || !loader.CanLoad(level.SceneName))
+                return new SaveLoadResult(SaveStatus.Incompatible, null, "O nível salvo ainda não está disponível.");
+            return result;
+        }
+
+        public bool TryContinue(out string error)
+        {
+            error = "Aguarde um instante.";
+            if (loader.IsLoading) return false;
+            SaveLoadResult result = ReadAvailableSave();
+            if (!result.IsValid) { error = result.Message; return false; }
+            var roster = new List<PlayerData>();
+            foreach (SavedPlayerData player in result.Data.players)
+            {
+                // Version-one saves predate character selection. Assign distinct defaults, keeping stable IDs and names.
+                string character = string.IsNullOrEmpty(player.characterId) ? PlayerCharacters.Ids[roster.Count] : player.characterId;
+                roster.Add(new PlayerData(player.id, player.name, PlayerCharacters.Color(character), character));
+            }
+            if (!gameManager.TryRestoreGame(roster, result.Data.currentLevelId, result.Data.cooperativeScore, out error))
+                return false;
+            if (result.Data.checkpoint == "board-round" || result.Data.checkpoint == "board-finished")
+            {
+                gameManager.Journey.Restore(result.Data.levelProgress + 1, result.Data.boardCompletedChallenges);
+                gameManager.Players.TrySetTurn(result.Data.activePlayerIndex);
+            }
+            if (!gameManager.TryStartPlaying()) { error = "Não foi possível retomar a partida."; return false; }
+            newGamePending = false;
+            return loader.TryLoad(gameManager.Levels.CurrentLevel.SceneName, out error);
+        }
+
+        public bool TryReturnToMenu(out string error)
+        {
+            error = "Não foi possível voltar ao menu.";
+            if (loader.IsLoading || !loader.CanLoad(MainMenuScene)) return false;
+            if (gameManager.StateMachine.CurrentState != GameState.MainMenu && !gameManager.TryReturnToMenu()) return false;
+            newGamePending = false;
+            return loader.TryLoad(MainMenuScene, out error);
+        }
+
+        public bool TrySaveLevelStart(out string error)
+        {
+            if (gameManager.Levels.CurrentLevel == null || !gameManager.Players.CanStart)
+            {
+                error = "Prepare uma equipe antes de salvar a partida.";
+                return false;
+            }
+            return Saves.TrySave(CaptureLevelStart(), true, out error);
+        }
+
+        public bool TrySaveProgress(out string error) => TrySaveLevelStart(out error);
+
+        private SaveData CaptureLevelStart() => gameManager.Levels.CurrentLevel.SceneName == BoardGameplayScene
+            ? SaveData.CreateBoardCheckpoint(gameManager.Levels.CurrentLevel.Id, gameManager.Levels.CurrentIndex,
+                gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.CurrentHouse,
+                gameManager.Journey.CompletedChallenges, gameManager.Players.CurrentPlayerIndex)
+            : SaveData.CreateLevelStart(gameManager.Levels.CurrentLevel.Id,
+                gameManager.Levels.CurrentIndex, gameManager.Scores.Score, gameManager.Players.Players);
+
+        private int FindLevel(string id)
+        {
+            for (int i = 0; i < gameManager.ConfiguredLevels.Count; i++)
+                if (gameManager.ConfiguredLevels[i] != null && gameManager.ConfiguredLevels[i].Id == id) return i;
+            return -1;
+        }
+    }
+}

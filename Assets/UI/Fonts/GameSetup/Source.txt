@@ -1,0 +1,1 @@
+Derived from the project Quicksand variable font, weight 600, using fontTools.varLib.instancer. Family renamed Memora Rounded; original copyright and SIL Open Font License preserved. Used only by GameSetup.

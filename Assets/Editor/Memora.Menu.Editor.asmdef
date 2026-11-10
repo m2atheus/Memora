@@ -1,0 +1,6 @@
+{
+  "name": "Memora.Menu.Editor",
+  "rootNamespace": "Memora.Editor",
+  "references": ["Memora.Runtime", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.InputSystem", "Unity.RenderPipelines.Universal.Runtime", "Unity.2D.Sprite.Editor", "UnityEditor.TestRunner"],
+  "includePlatforms": ["Editor"]
+}

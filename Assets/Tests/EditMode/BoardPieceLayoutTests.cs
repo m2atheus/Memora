@@ -1,0 +1,133 @@
+using System;
+using System.Collections;
+using System.Linq;
+using Memora.Controllers;
+using Memora.Core;
+using Memora.Editor;
+using Memora.Gameplay;
+using Memora.Models;
+using Memora.Multiplayer;
+using Memora.UI;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace Memora.Tests
+{
+    public sealed class BoardPieceLayoutTests
+    {
+        [TestCase(1, 1)] [TestCase(2, 1)] [TestCase(3, 2)] [TestCase(4, 2)] [TestCase(5, 2)] [TestCase(6, 2)]
+        public void CompactFormationUsesExpectedNumberOfRows(int count, int rows)
+        {
+            var layout = new BoardPieceLayout();
+            Vector2[] slots = Enumerable.Range(0, count).Select(i => layout.Slot(i, count)).ToArray();
+            Assert.That(slots.Select(slot => slot.y).Distinct().Count(), Is.EqualTo(count == 6 ? 3 : rows), "The middle of the six-piece front row bends around the printed number.");
+            Assert.That(slots.Distinct().Count(), Is.EqualTo(count));
+            Assert.That(slots.All(slot => Mathf.Abs(slot.x) <= .34f && Mathf.Abs(slot.y) <= .3f), Is.True);
+            Assert.That(layout.soloBaseWidth * layout.Scale(count), Is.InRange(.27f, .45f));
+        }
+
+        [UnityTest]
+        public IEnumerator RealSceneGroupsIndividualMovementReflowCurvesAndResolutions()
+        {
+            yield return new EnterPlayMode();
+            Application.runInBackground = true;
+            foreach (MenuSession existing in Object.FindObjectsByType<MenuSession>(FindObjectsSortMode.None)) Object.Destroy(existing.gameObject);
+            yield return null;
+            SceneManager.sceneLoaded += DisableFlow;
+            yield return SceneManager.LoadSceneAsync("BoardGameplay");
+            SceneManager.sceneLoaded -= DisableFlow;
+            yield return null;
+            BoardPathView view = Object.FindFirstObjectByType<BoardPathView>();
+            for (int count = 1; count <= 6; count++)
+            {
+                view.Initialize(Roster(count), 1); yield return null;
+                Assert.That(view.Pieces.Count, Is.EqualTo(count));
+                Assert.That(view.Pieces.Select(piece => piece.NormalizedPosition).Distinct().Count(), Is.EqualTo(count));
+                Assert.That(view.Pieces.Select(piece => piece.NormalizedBaseWidth).Distinct().Count(), Is.EqualTo(1), "All bases in a group have the same visual width.");
+                Assert.That(view.Pieces.All(piece => piece.Rect.rect.height > 90f), Is.True, "Even a six-piece group must be substantially larger than the old 58px height.");
+                CheckDepth(view);
+                BoardGameplayPreview.CaptureCurrent("layout-count" + count + "-house1");
+            }
+            foreach (int house in new[] { 1, 5, 6, 10, 11, 15 })
+            {
+                view.PlaceAll(house); yield return null;
+                BoardGameplayPreview.CaptureCurrent("layout-six-house" + house);
+                Vector2[] positions = view.Pieces.Select(piece => piece.NormalizedPosition).ToArray();
+                float[] widths = view.Pieces.Select(piece => piece.NormalizedBaseWidth).ToArray();
+                BoardGameplayPreview.CaptureCurrent("layout-six-house" + house, 1280, 720);
+                Assert.That(view.Pieces.Select(piece => piece.NormalizedPosition), Is.EqualTo(positions));
+                Assert.That(view.Pieces.Select(piece => piece.NormalizedBaseWidth), Is.EqualTo(widths));
+                CheckDepth(view);
+            }
+            yield return new WaitForSecondsRealtime(.1f); // Let synchronous preview rendering finish before timing movement.
+            yield return null;
+            view.PlaceAll(5);
+            bool playing = true;
+            string player = view.Pieces[0].Player.Id;
+            Coroutine movement = view.StartCoroutine(view.MovePieceTo(player, 6, () => playing));
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(view.IsMoving, Is.True);
+            Assert.That(view.SetPieceHouse(player, 10), Is.False, "A layout change cannot fight a running movement.");
+            playing = false;
+            Vector2 paused = view.Pieces[0].NormalizedPosition;
+            yield return new WaitForSecondsRealtime(.2f);
+            Assert.That(view.Pieces[0].NormalizedPosition, Is.EqualTo(paused));
+            BoardGameplayPreview.CaptureCurrent("layout-right-curve");
+            playing = true; yield return movement;
+            Assert.That(view.PieceHouse(player), Is.EqualTo(6));
+            Assert.That(view.PieceHouse(view.Pieces[1].Player.Id), Is.EqualTo(5));
+            Assert.That(view.Pieces[0].NormalizedBaseWidth, Is.GreaterThan(view.Pieces[1].NormalizedBaseWidth));
+            BoardGameplayPreview.CaptureCurrent("layout-split-houses");
+
+            Vector2 before = view.Pieces[1].NormalizedPosition;
+            Assert.That(view.SetPieceHouse(player, 5), Is.True);
+            Assert.That(view.IsRearranging, Is.True);
+            yield return new WaitForSecondsRealtime(.1f);
+            Vector2 during = view.Pieces[1].NormalizedPosition;
+            Assert.That(during, Is.Not.EqualTo(before));
+            yield return new WaitForSecondsRealtime(.25f);
+            Assert.That(view.IsRearranging, Is.False);
+            Assert.That(view.Pieces.Select(piece => piece.NormalizedBaseWidth).Distinct().Count(), Is.EqualTo(1));
+            CheckDepth(view);
+            // A movement takes over an unfinished rearrangement from its current visual pose.
+            view.SetPieceHouse(player, 4);
+            Vector2 takeover = view.Pieces[0].NormalizedPosition;
+            Coroutine simultaneous = view.StartCoroutine(view.MoveTo(6, () => true, null));
+            Assert.That(view.IsRearranging, Is.False);
+            Assert.That(Vector2.Distance(takeover, view.Pieces[0].NormalizedPosition), Is.LessThan(.01f));
+            yield return simultaneous;
+            Assert.That(view.Pieces.All(piece => view.PieceHouse(piece.Player.Id) == 6), Is.True);
+            view.PlaceAll(10);
+            Coroutine left = view.StartCoroutine(view.MoveTo(11, () => true, null));
+            yield return new WaitForSecondsRealtime(.37f);
+            BoardGameplayPreview.CaptureCurrent("layout-left-curve");
+            yield return left;
+            Assert.That(view.VisualHouse, Is.EqualTo(11));
+            CheckDepth(view);
+            yield return new ExitPlayMode();
+        }
+        private static PlayerData[] Roster(int count) => Enumerable.Range(0, count)
+            .Select(i => new PlayerData("layout-" + i, "Jogador " + (i + 1), PlayerCharacters.Color(PlayerCharacters.Ids[i]), PlayerCharacters.Ids[i])).ToArray();
+        private static void DisableFlow(Scene scene, LoadSceneMode mode)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                if (root.TryGetComponent(out MenuSceneEntry entry)) entry.enabled = false;
+                if (root.TryGetComponent(out BoardGameplayController flow)) flow.enabled = false;
+            }
+        }
+        private static void CheckDepth(BoardPathView view)
+        {
+            var ordered = view.Pieces.OrderBy(piece => piece.transform.GetSiblingIndex()).ToArray();
+            for (int i = 1; i < ordered.Length; i++) Assert.That(ordered[i].NormalizedPosition.y, Is.LessThanOrEqualTo(ordered[i - 1].NormalizedPosition.y));
+        }
+        [UnityTearDown] public IEnumerator Cleanup()
+        {
+            SceneManager.sceneLoaded -= DisableFlow;
+            if (Application.isPlaying) yield return new ExitPlayMode();
+        }
+    }
+}

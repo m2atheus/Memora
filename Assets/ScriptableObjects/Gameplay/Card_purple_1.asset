@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfade9d6c1022c64684f6f4713bf9479, type: 3}
+  m_Name: Card_purple_1
+  m_EditorClassIdentifier: Memora.Runtime::Memora.Models.CardData
+  id: purple_1
+  displayName: Roxo
+  image: {fileID: -2093324750932669864, guid: 03eb5e581126c3e4198d203c17e3aac8, type: 3}
+  associationId: purple

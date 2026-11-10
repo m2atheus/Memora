@@ -1,0 +1,381 @@
+{
+  "resolucao_base": [
+    1672,
+    941
+  ],
+  "elementos": [
+    {
+      "arquivo": "01_logo/logo_memoria.png",
+      "largura": 798,
+      "altura": 301,
+      "origem": "original",
+      "posicao_referencia": [
+        78,
+        90
+      ],
+      "notas": "Logo extraído do layout original; contornos raster aproximados"
+    },
+    {
+      "arquivo": "01_logo/placa_memoria_em_equipe.png",
+      "largura": 612,
+      "altura": 80,
+      "origem": "original",
+      "posicao_referencia": [
+        168,
+        382
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "07_textos/frase_grandes_descobertas.png",
+      "largura": 681,
+      "altura": 43,
+      "origem": "original",
+      "posicao_referencia": [
+        136,
+        465
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "07_textos/frase_rodape.png",
+      "largura": 829,
+      "altura": 42,
+      "origem": "original",
+      "posicao_referencia": [
+        410,
+        856
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "03_etiquetas/etiqueta_memoria.png",
+      "largura": 256,
+      "altura": 73,
+      "origem": "original",
+      "posicao_referencia": [
+        76,
+        533
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "03_etiquetas/etiqueta_logica.png",
+      "largura": 226,
+      "altura": 73,
+      "origem": "original",
+      "posicao_referencia": [
+        345,
+        533
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "03_etiquetas/etiqueta_cooperacao.png",
+      "largura": 281,
+      "altura": 73,
+      "origem": "original",
+      "posicao_referencia": [
+        585,
+        533
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "02_botoes/novo_jogo.png",
+      "largura": 597,
+      "altura": 150,
+      "origem": "original",
+      "posicao_referencia": [
+        941,
+        239
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "02_botoes/continuar.png",
+      "largura": 596,
+      "altura": 147,
+      "origem": "original",
+      "posicao_referencia": [
+        942,
+        412
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "02_botoes/sair.png",
+      "largura": 592,
+      "altura": 133,
+      "origem": "original",
+      "posicao_referencia": [
+        944,
+        578
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "08_paineis/faixa_jogadores.png",
+      "largura": 568,
+      "altura": 68,
+      "origem": "original",
+      "posicao_referencia": [
+        957,
+        136
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "08_paineis/painel_menu.png",
+      "largura": 666,
+      "altura": 671,
+      "origem": "original",
+      "posicao_referencia": [
+        906,
+        94
+      ],
+      "notas": "Painel original com textura e borda; posicionar atrás dos botões"
+    },
+    {
+      "arquivo": "04_cartas/cartas_trio_original.png",
+      "largura": 470,
+      "altura": 209,
+      "origem": "original",
+      "posicao_referencia": [
+        250,
+        623
+      ],
+      "notas": "Trio de cartas como uma peça decorativa, conforme imagem de referência"
+    },
+    {
+      "arquivo": "05_decoracoes/nuvem_azul.png",
+      "largura": 197,
+      "altura": 72,
+      "origem": "original",
+      "posicao_referencia": [
+        704,
+        35
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "05_decoracoes/estrela_branca.png",
+      "largura": 34,
+      "altura": 37,
+      "origem": "original",
+      "posicao_referencia": [
+        1560,
+        32
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "04_cartas/carta_memoria.png",
+      "largura": 167,
+      "altura": 170,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "04_cartas/carta_cerebro.png",
+      "largura": 148,
+      "altura": 168,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "04_cartas/carta_quebra_cabeca.png",
+      "largura": 169,
+      "altura": 178,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/novo_jogo_normal.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/continuar_normal.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/sair_normal.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/novo_jogo_hover.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/continuar_hover.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/sair_hover.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/novo_jogo_desabilitado.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/continuar_desabilitado.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "02_botoes/variantes/sair_desabilitado.png",
+      "largura": 600,
+      "altura": 150,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/estrela_amarela.png",
+      "largura": 102,
+      "altura": 100,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/estrela_pequena.png",
+      "largura": 77,
+      "altura": 73,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/raios_amarelos.png",
+      "largura": 164,
+      "altura": 100,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/nuvem_clara_grande.png",
+      "largura": 268,
+      "altura": 113,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/nuvem_clara_pequena.png",
+      "largura": 143,
+      "altura": 74,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/arbusto_esquerdo.png",
+      "largura": 224,
+      "altura": 115,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/arbusto_direito.png",
+      "largura": 252,
+      "altura": 113,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "05_decoracoes/colina_verde.png",
+      "largura": 843,
+      "altura": 125,
+      "origem": "arte complementar",
+      "posicao_referencia": null,
+      "notas": "Variante reconstruída de uma prancha ilustrada; pode requerer revisão fina das bordas"
+    },
+    {
+      "arquivo": "06_fundo/fundo_limpo_1672x941.png",
+      "largura": 1672,
+      "altura": 941,
+      "origem": "fundo reconstruído",
+      "posicao_referencia": [
+        0,
+        0
+      ],
+      "notas": "Fundo sem logo ou UI, reconstrução aproximada que preserva a paleta; pronto para camada mais baixa"
+    },
+    {
+      "arquivo": "09_referencia/tela_original.png",
+      "largura": 1672,
+      "altura": 941,
+      "origem": "referencia",
+      "posicao_referencia": [
+        0,
+        0
+      ],
+      "notas": ""
+    },
+    {
+      "arquivo": "09_referencia/previa_remontada.png",
+      "largura": 1672,
+      "altura": 941,
+      "origem": "visualização",
+      "posicao_referencia": [
+        0,
+        0
+      ],
+      "notas": "Montagem de conferência das camadas entregues, sem slogan inicial"
+    }
+  ],
+  "ordem_camadas": [
+    "08_paineis/painel_menu.png",
+    "01_logo/logo_memoria.png",
+    "01_logo/placa_memoria_em_equipe.png",
+    "07_textos/frase_grandes_descobertas.png",
+    "03_etiquetas/etiqueta_memoria.png",
+    "03_etiquetas/etiqueta_logica.png",
+    "03_etiquetas/etiqueta_cooperacao.png",
+    "04_cartas/cartas_trio_original.png",
+    "08_paineis/faixa_jogadores.png",
+    "02_botoes/novo_jogo.png",
+    "02_botoes/continuar.png",
+    "02_botoes/sair.png",
+    "07_textos/frase_rodape.png"
+  ]
+}

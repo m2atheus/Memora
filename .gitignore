@@ -1,0 +1,23 @@
+# Arquivos locais e caches regenerados pelo Unity.
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/.vs/
+
+# Projetos de IDE gerados pelo Editor.
+*.csproj
+*.sln
+*.slnx
+*.unityproj
+*.pidb
+*.suo
+*.user
+*.userprefs
+
+# Saídas locais de validação.
+/.validation/
+/TestResults/

@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35879fa11b4044d4ab143571ebdea11e, type: 3}
+  m_Name: Board15
+  m_EditorClassIdentifier: Memora.Runtime::Memora.Models.BoardData
+  tiles:
+  - position:
+      x: 0
+      y: 0
+    isWalkable: 1
+    challengeId: memory-1
+  - position:
+      x: 1
+      y: 0
+    isWalkable: 1
+    challengeId: memory-2
+  - position:
+      x: 2
+      y: 0
+    isWalkable: 1
+    challengeId: memory-3
+  - position:
+      x: 3
+      y: 0
+    isWalkable: 1
+    challengeId: memory-4
+  - position:
+      x: 4
+      y: 0
+    isWalkable: 1
+    challengeId: memory-5
+  - position:
+      x: 5
+      y: 0
+    isWalkable: 1
+    challengeId: memory-6
+  - position:
+      x: 6
+      y: 0
+    isWalkable: 1
+    challengeId: memory-7
+  - position:
+      x: 7
+      y: 0
+    isWalkable: 1
+    challengeId: memory-8
+  - position:
+      x: 8
+      y: 0
+    isWalkable: 1
+    challengeId: memory-9
+  - position:
+      x: 9
+      y: 0
+    isWalkable: 1
+    challengeId: memory-10
+  - position:
+      x: 10
+      y: 0
+    isWalkable: 1
+    challengeId: memory-11
+  - position:
+      x: 11
+      y: 0
+    isWalkable: 1
+    challengeId: memory-12
+  - position:
+      x: 12
+      y: 0
+    isWalkable: 1
+    challengeId: memory-13
+  - position:
+      x: 13
+      y: 0
+    isWalkable: 1
+    challengeId: memory-14
+  - position:
+      x: 14
+      y: 0
+    isWalkable: 1
+    challengeId: memory-15

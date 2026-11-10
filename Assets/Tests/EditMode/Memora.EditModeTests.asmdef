@@ -1,0 +1,7 @@
+{
+  "name": "Memora.EditModeTests",
+  "rootNamespace": "Memora.Tests",
+  "references": ["Memora.Runtime", "Memora.Menu.Editor", "UnityEngine.UI", "Unity.TextMeshPro"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}
