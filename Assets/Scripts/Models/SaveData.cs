@@ -6,13 +6,16 @@ namespace Memora.Models
 {
     /// <summary>
     /// Compatible checkpoints: legacy level starts and board turn starts, never revealed cards.
-    /// Version 3 adds the match's special cards (houses, effects, consumed state); version 2 stores each player's
-    /// own house; version 1 (shared house) is migrated on load. Older saves are converted, never discarded.
+    /// Version 4 stores each player's own special cards (player, house, effect, state); version 3 had one shared
+    /// list for the whole team; version 2 stores each player's own house; version 1 (shared house) is migrated on
+    /// load. Older saves are converted, never discarded.
     /// </summary>
     [Serializable]
     public sealed class SaveData
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
+        /// <summary>One special-card list shared by every player (replaced by an individual draw on continue).</summary>
+        public const int SharedSpecialCardsVersion = 3;
         /// <summary>Individual houses without special cards.</summary>
         public const int IndividualHousesVersion = 2;
         public const int LegacyVersion = 1;
@@ -85,9 +88,11 @@ namespace Memora.Models
         }
 
         /// <summary>
-        /// Converts a validated version-1 or version-2 save in memory; the file is only rewritten by the next normal
-        /// save. Version 1: all players moved together, so each one starts at the shared house. Versions 1-2: no
-        /// special cards yet, so the distribution is marked as missing (drawn once when the match continues).
+        /// Converts a validated version 1-3 save in memory; the file is only rewritten by the next normal save.
+        /// Version 1: all players moved together, so each one starts at the shared house. Versions 1-3: no individual
+        /// special cards yet (version 3 had a single shared list, which cannot be split fairly between players), so
+        /// the distribution is marked as missing: it is drawn once per player when the match continues, with each
+        /// player's houses behind them already closed. Houses, turn, names and score are kept.
         /// </summary>
         public void MigrateLegacy()
         {
@@ -104,12 +109,19 @@ namespace Memora.Models
         }
     }
 
-    /// <summary>One special card of the match. The effect is stored by name (e.g. "ForwardOneHouse").</summary>
+    /// <summary>
+    /// One player's special card. Effect and state are stored by name (e.g. "ForwardOneHouse", "Expired").
+    /// </summary>
     [Serializable]
     public sealed class SavedSpecialCard
     {
+        /// <summary>Id of the player (see <see cref="SavedPlayerData.id"/>) who owns this card.</summary>
+        public string player;
         public int house;
         public string type;
+        /// <summary>"Pending", "Activated" or "Expired" (completed without revealing it).</summary>
+        public string state;
+        /// <summary>Resolved (activated or expired). Kept for readers of version 3; <see cref="state"/> wins when present.</summary>
         public bool consumed;
     }
 

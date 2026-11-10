@@ -6,25 +6,20 @@ namespace Memora.Gameplay
 {
     /// <summary>
     /// Central, Inspector-editable configuration of the special-card draw (lives on the GameManager of the
-    /// MenuSession prefab). Weights are relative: 25/25/25/25 means 25% each, and 0 means never.
+    /// MenuSession prefab). Every player gets their own draw with these rules. Weights are relative:
+    /// 25/25/25/25 means 25% each, and 0 means never.
     /// </summary>
     [Serializable]
     public sealed class SpecialCardSettings
     {
-        [Tooltip("Primeira casa que pode receber uma carta especial (casas 1 e 2 ficam para aprender o jogo).")]
-        [Range(1, BoardJourney.HouseCount - 1)] public int firstEligibleHouse = 3;
-        [Tooltip("Última casa que pode receber uma carta especial (a casa 15 é a chegada).")]
+        [Tooltip("Primeira casa que pode receber uma carta especial (a casa 1 é a partida e fica protegida).")]
+        [Range(1, BoardJourney.HouseCount - 1)] public int firstEligibleHouse = 2;
+        [Tooltip("Última casa que pode receber uma carta especial (a casa 15 é a chegada e fica protegida).")]
         [Range(1, BoardJourney.HouseCount - 1)] public int lastEligibleHouse = BoardJourney.HouseCount - 1;
-        [Tooltip("Quantidade mínima de casas especiais por partida.")]
-        [Min(0)] public int minSpecialHouses = 3;
-        [Tooltip("Quantidade máxima de casas especiais por partida.")]
-        [Min(0)] public int maxSpecialHouses = 4;
-        [Tooltip("Distância mínima entre duas casas especiais. 2 impede casas consecutivas.")]
-        [Min(1)] public int minHouseGap = 2;
-        [Tooltip("Quantas vezes o mesmo tipo de carta pode aparecer em uma partida (relaxado se só houver um tipo permitido).")]
+        [Tooltip("Casas especiais de cada jogador em cada fase (1-5, 6-10, 11-15). Uma casa elegível de cada fase sempre fica sem carta.")]
+        [Min(0)] public int housesPerPhase = 3;
+        [Tooltip("Quantas vezes o mesmo tipo de carta pode aparecer na mesma fase de um jogador (relaxado se faltarem tipos).")]
         [Min(1)] public int maxSameType = 2;
-        [Tooltip("Espalha as casas especiais pelas fases do tabuleiro (1-5, 6-10, 11-15) em vez de sorteá-las livremente.")]
-        public bool balanceAcrossPhases = true;
 
         // Every effect is drawn with the same chance by default. A weight of zero removes an effect from the draw
         // (its rules, look and saves stay supported).

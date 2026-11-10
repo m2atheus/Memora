@@ -16,58 +16,63 @@ namespace Memora.Tests
     {
         // ---------- distribution ----------
 
-        [TestCase(false)] [TestCase(true)]
-        public void DistributionRespectsCountHousesGapAndRepetition(bool solo)
+        private static string[] Ids(int count) => Enumerable.Range(1, count).Select(i => "player-" + i).ToArray();
+
+        [TestCase(1)] [TestCase(2)] [TestCase(3)] [TestCase(6)]
+        public void EveryPlayerGetsThreeSpecialHousesInEachPhase(int players)
         {
+            bool solo = players == 1;
+            string[] ids = Ids(players);
             var settings = new SpecialCardSettings();
-            for (int seed = 0; seed < 2000; seed++)
+            for (int seed = 0; seed < 600; seed++)
             {
                 var plan = new SpecialCardPlan();
-                plan.Generate(settings, solo, new System.Random(seed));
-                int[] houses = plan.Events.Select(item => item.House).ToArray();
-                Assert.That(plan.Count, Is.InRange(3, 4), "3 to 4 special houses per match.");
-                Assert.That(houses, Is.All.InRange(3, 14), "Houses 1, 2 and 15 are protected.");
-                Assert.That(houses.Distinct().Count(), Is.EqualTo(houses.Length), "At most one card per house.");
-                for (int i = 1; i < houses.Length; i++)
-                    Assert.That(houses[i] - houses[i - 1], Is.GreaterThanOrEqualTo(2), "No special cards on consecutive houses.");
-                Assert.That(plan.Events.All(item => !item.Consumed), Is.True);
-                Assert.That(plan.Events.All(item => SpecialCardSettings.AllTypes.Contains(item.Type)), Is.True);
-                if (solo) Assert.That(plan.Events.Any(item => item.Type == SpecialCardType.SkipTurn), Is.False, "Never 'Passar a vez' in solo.");
-                Assert.That(plan.Events.GroupBy(item => item.Type).Max(group => group.Count()), Is.LessThanOrEqualTo(2), "No type repeated too often.");
-                // Spread over the board: every phase gets a card, none gets more than two.
-                int[] perPhase = Enumerable.Range(0, ChallengePhases.Count).Select(phase => houses.Count(house => ChallengePhases.IndexOf(house) == phase)).ToArray();
-                Assert.That(perPhase, Is.All.InRange(1, 2), "Special houses are balanced across the three phases (seed " + seed + ").");
+                plan.Generate(settings, ids, solo, new System.Random(seed));
+                Assert.That(plan.Count, Is.EqualTo(9 * players), "9 opportunities per player.");
+                Assert.That(plan.Players, Is.EqualTo(ids), "One individual distribution per player, no shared list.");
+                foreach (string id in ids)
+                {
+                    IReadOnlyList<SpecialCardEvent> own = plan.EventsOf(id);
+                    int[] houses = own.Select(item => item.House).ToArray();
+                    Assert.That(houses.Distinct().Count(), Is.EqualTo(9), "At most one card per house for a player.");
+                    Assert.That(houses, Is.All.InRange(2, 14), "Houses 1 and 15 are protected.");
+                    for (int phase = 0; phase < ChallengePhases.Count; phase++)
+                    {
+                        SpecialCardEvent[] inPhase = own.Where(item => ChallengePhases.IndexOf(item.House) == phase).ToArray();
+                        Assert.That(inPhase.Length, Is.EqualTo(3), $"Exactly 3 special houses in phase {phase + 1} (seed {seed}).");
+                        Assert.That(inPhase.GroupBy(item => item.Type).Max(group => group.Count()), Is.LessThanOrEqualTo(2), "Some variety inside a phase.");
+                    }
+                    Assert.That(own.All(item => item.State == SpecialCardState.Pending), Is.True);
+                    Assert.That(own.All(item => SpecialCardSettings.AllTypes.Contains(item.Type)), Is.True);
+                    if (solo) Assert.That(own.Any(item => item.Type == SpecialCardType.SkipTurn), Is.False, "Never 'Passar a vez' in solo.");
+                }
+                // Coincidences are allowed, identical distributions are avoided (there are 160 possible house sets).
+                var sets = ids.Select(id => string.Join(",", plan.EventsOf(id).Select(item => item.House))).ToArray();
+                Assert.That(sets.Distinct().Count(), Is.EqualTo(players), "No two players get exactly the same houses.");
             }
         }
 
         [Test]
-        public void EveryPhaseCanHostSpecialCardsAndEveryEligibleHouseIsReached()
+        public void EveryEligibleHouseCanBeDrawnAndPlayersDifferFromEachOther()
         {
             var seenHouses = new HashSet<int>();
-            var doubledPhase = new HashSet<int>();
-            for (int seed = 0; seed < 3000; seed++)
+            int sharedHouse = 0, differentTypeOnSharedHouse = 0;
+            for (int seed = 0; seed < 400; seed++)
             {
                 var plan = new SpecialCardPlan();
-                plan.Generate(new SpecialCardSettings(), false, new System.Random(seed));
+                plan.Generate(new SpecialCardSettings(), Ids(2), false, new System.Random(seed));
                 foreach (SpecialCardEvent item in plan.Events) seenHouses.Add(item.House);
-                for (int phase = 0; phase < ChallengePhases.Count; phase++)
-                    if (plan.Events.Count(item => ChallengePhases.IndexOf(item.House) == phase) == 2) doubledPhase.Add(phase);
+                foreach (SpecialCardEvent mine in plan.EventsOf("player-1"))
+                {
+                    SpecialCardEvent other = plan.EventsOf("player-2").FirstOrDefault(item => item.House == mine.House);
+                    if (other.PlayerId == null) continue;
+                    sharedHouse++;
+                    if (other.Type != mine.Type) differentTypeOnSharedHouse++;
+                }
             }
-            Assert.That(seenHouses, Is.EquivalentTo(Enumerable.Range(3, 12)), "Any house from 3 to 14 may host a card; never 1, 2 or 15.");
-            Assert.That(doubledPhase, Is.EquivalentTo(new[] { 0, 1, 2 }), "The phase receiving the fourth card varies.");
-        }
-
-        [Test]
-        public void TheFreeDrawIsStillAvailableWhenBalancingIsTurnedOff()
-        {
-            var settings = new SpecialCardSettings { balanceAcrossPhases = false };
-            for (int seed = 0; seed < 300; seed++)
-            {
-                var plan = new SpecialCardPlan();
-                plan.Generate(settings, false, new System.Random(seed));
-                Assert.That(plan.Count, Is.InRange(3, 4));
-                Assert.That(plan.Events.Select(item => item.House), Is.All.InRange(3, 14));
-            }
+            Assert.That(seenHouses, Is.EquivalentTo(Enumerable.Range(2, 13)), "Any house from 2 to 14 may host a card; never 1 or 15.");
+            Assert.That(sharedHouse, Is.GreaterThan(0), "Two players may have a card on the same house.");
+            Assert.That(differentTypeOnSharedHouse, Is.GreaterThan(0), "The same house can hide different effects for different players.");
         }
 
         [Test]
@@ -77,7 +82,7 @@ namespace Memora.Tests
             for (int seed = 0; seed < 60; seed++)
             {
                 var plan = new SpecialCardPlan();
-                plan.Generate(new SpecialCardSettings(), false, new System.Random(seed));
+                plan.Generate(new SpecialCardSettings(), Ids(2), false, new System.Random(seed));
                 seen.Add(string.Join(",", plan.Events));
             }
             Assert.That(seen.Count, Is.GreaterThan(50), "Distributions vary from match to match.");
@@ -118,52 +123,85 @@ namespace Memora.Tests
             ChallengeComposition first = ChallengeComposition.ForHouse(4, 4, SpecialCardType.Shuffle);
             Assert.That((first.NormalCount, first.EmptyCount, first.SpecialCount, first.TotalCards), Is.EqualTo((8, 1, 1, 10)));
             Assert.That(ChallengeComposition.ForHouse(8, 6, SpecialCardType.Shuffle).TotalCards, Is.EqualTo(13), "Later phases keep their progression.");
-            Assert.That(SpecialCardPlan.TryFromSaved(new List<SavedSpecialCard> { new SavedSpecialCard { house = 6, type = "Shuffle", consumed = true } }, out List<SpecialCardEvent> saved), Is.True, "Saved and restored by name.");
-            Assert.That(saved.Single(), Is.EqualTo(new SpecialCardEvent(6, SpecialCardType.Shuffle, true)));
+            Assert.That(SpecialCardPlan.TryFromSaved(new List<SavedSpecialCard> { new SavedSpecialCard { player = "p1", house = 6, type = "Shuffle", state = "Activated", consumed = true } }, out List<SpecialCardEvent> saved), Is.True, "Saved and restored by name.");
+            Assert.That(saved.Single(), Is.EqualTo(new SpecialCardEvent("p1", 6, SpecialCardType.Shuffle, SpecialCardState.Activated)));
             var plan = new SpecialCardPlan();
             Assert.That(plan.TryRestore(saved), Is.True);
-            Assert.That(plan.TryGetPending(6, true, out _), Is.False, "A consumed shuffle never comes back after loading.");
+            Assert.That(plan.TryGetPending("p1", 6, out _), Is.False, "A consumed shuffle never comes back after loading.");
         }
 
         [Test]
         public void SettingsAreConfigurable()
         {
-            var settings = new SpecialCardSettings { minSpecialHouses = 2, maxSpecialHouses = 2, firstEligibleHouse = 5, lastEligibleHouse = 9, skipTurnWeight = 0f, backWeight = 0f, forwardWeight = 1f, shuffleWeight = 0f, maxSameType = 5 };
+            var settings = new SpecialCardSettings { housesPerPhase = 2, firstEligibleHouse = 5, lastEligibleHouse = 9, skipTurnWeight = 0f, backWeight = 0f, forwardWeight = 1f, shuffleWeight = 0f, maxSameType = 5 };
             var plan = new SpecialCardPlan();
-            plan.Generate(settings, false, new System.Random(7));
+            plan.Generate(settings, Ids(1), false, new System.Random(7));
+            // Phase 1 offers only house 5 (one house always stays normal), phase 2 offers 6-9.
             Assert.That(plan.Count, Is.EqualTo(2));
-            Assert.That(plan.Events.Select(item => item.House), Is.All.InRange(5, 9));
+            Assert.That(plan.Events.Select(item => item.House), Is.All.InRange(6, 9));
             Assert.That(plan.Events.All(item => item.Type == SpecialCardType.ForwardOneHouse), Is.True);
-            settings.maxSpecialHouses = 50; settings.minSpecialHouses = 50;
-            plan.Generate(settings, false, new System.Random(7));
-            Assert.That(plan.Count, Is.LessThan(5), "Never a card on every eligible house.");
+            settings.housesPerPhase = 50;
+            plan.Generate(settings, Ids(1), false, new System.Random(7));
+            Assert.That(plan.Count, Is.EqualTo(3), "Never a card on every eligible house of a phase.");
         }
 
         [Test]
-        public void ACardIsConsumedOnceForEveryone()
+        public void ACardIsConsumedOnlyForItsOwner()
         {
             var plan = new SpecialCardPlan();
-            Assert.That(plan.TryRestore(new[] { new SpecialCardEvent(7, SpecialCardType.ForwardOneHouse), new SpecialCardEvent(10, SpecialCardType.SkipTurn) }), Is.True);
-            Assert.That(plan.TryGetPending(7, true, out SpecialCardType type) && type == SpecialCardType.ForwardOneHouse, Is.True);
-            Assert.That(plan.TryConsume(7), Is.True);
-            Assert.That(plan.TryConsume(7), Is.False, "No second activation.");
-            Assert.That(plan.TryGetPending(7, true, out _), Is.False, "The house is a normal challenge from now on.");
-            Assert.That(plan.TryGetPending(10, false, out _), Is.False, "'Passar a vez' is hidden when nobody can take the turn.");
-            Assert.That(plan.TryGetPending(10, true, out _), Is.True);
-            Assert.That(plan.RemainingCount, Is.EqualTo(1));
+            Assert.That(plan.TryRestore(new[]
+            {
+                new SpecialCardEvent("p1", 4, SpecialCardType.ForwardOneHouse), new SpecialCardEvent("p2", 4, SpecialCardType.Shuffle),
+                new SpecialCardEvent("p1", 10, SpecialCardType.SkipTurn)
+            }), Is.True, "Two players may own a card on the same house.");
+            Assert.That(plan.TryGetPending("p1", 4, out SpecialCardType type) && type == SpecialCardType.ForwardOneHouse, Is.True);
+            Assert.That(plan.TryGetPending("p2", 4, out type) && type == SpecialCardType.Shuffle, Is.True, "Same house, a different effect for another player.");
+            Assert.That(plan.TryGetPending("p3", 4, out _), Is.False, "A player without a card there sees a normal challenge.");
+            Assert.That(plan.TryConsume("p1", 4), Is.True);
+            Assert.That(plan.TryConsume("p1", 4), Is.False, "No second activation.");
+            Assert.That(plan.TryGetPending("p1", 4, out _), Is.False, "The house is a normal challenge for this player from now on.");
+            Assert.That(plan.TryGetPending("p2", 4, out _), Is.True, "The other player's card on the same house is untouched.");
+            Assert.That(plan.StateOf("p1", 4), Is.EqualTo(SpecialCardState.Activated));
+            Assert.That(plan.TryGetPending("p1", 10, false, true, out _), Is.False, "'Passar a vez' is hidden when nobody can take the turn.");
+            Assert.That(plan.TryGetPending("p1", 10, true, true, out _), Is.True);
+            Assert.That(plan.RemainingCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AHiddenCardLeftBehindExpiresWithoutEffect()
+        {
+            var plan = new SpecialCardPlan();
+            plan.TryRestore(new[] { new SpecialCardEvent("p1", 5, SpecialCardType.BackOneHouse), new SpecialCardEvent("p2", 5, SpecialCardType.BackOneHouse) });
+            Assert.That(plan.TryExpire("p1", 5), Is.True, "Pairs found without revealing it: the opportunity closes.");
+            Assert.That(plan.StateOf("p1", 5), Is.EqualTo(SpecialCardState.Expired), "Told apart from an activated card.");
+            Assert.That(plan.TryGetPending("p1", 5, out _), Is.False, "Never shown again at that house.");
+            Assert.That(plan.TryConsume("p1", 5), Is.False, "An expired card can no longer be activated.");
+            Assert.That(plan.TryGetPending("p2", 5, out _), Is.True, "Only that player's opportunity closed.");
+            plan.TryConsume("p2", 5);
+            Assert.That(plan.TryExpire("p2", 5), Is.False, "An activated card stays activated.");
+            Assert.That(plan.StateOf("p2", 5), Is.EqualTo(SpecialCardState.Activated));
+
+            plan.Generate(new SpecialCardSettings(), new[] { "a", "b" }, false, new System.Random(3));
+            Assert.That(plan.ExpireBehind("a", 7), Is.EqualTo(plan.EventsOf("a").Count(item => item.House < 7)));
+            Assert.That(plan.EventsOf("a").Where(item => item.House < 7).All(item => item.Expired), Is.True, "Houses already passed are closed.");
+            Assert.That(plan.EventsOf("a").Where(item => item.House >= 7).All(item => item.State == SpecialCardState.Pending), Is.True);
+            Assert.That(plan.EventsOf("b").All(item => item.State == SpecialCardState.Pending), Is.True, "Other players are untouched.");
         }
 
         [Test]
         public void InvalidDistributionsAreRejected()
         {
-            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent(15, SpecialCardType.BackOneHouse) }), Is.False, "Never on the arrival.");
-            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent(0, SpecialCardType.BackOneHouse) }), Is.False);
-            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent(5, SpecialCardType.BackOneHouse), new SpecialCardEvent(5, SpecialCardType.SkipTurn) }), Is.False);
-            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent(5, SpecialCardType.None) }), Is.False);
-            Assert.That(SpecialCardPlan.TryFromSaved(new List<SavedSpecialCard> { new SavedSpecialCard { house = 5, type = "Teleport" } }, out _), Is.False);
+            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent("p1", 15, SpecialCardType.BackOneHouse) }), Is.False, "Never on the arrival.");
+            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent("p1", 0, SpecialCardType.BackOneHouse) }), Is.False);
+            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent("p1", 5, SpecialCardType.BackOneHouse), new SpecialCardEvent("p1", 5, SpecialCardType.SkipTurn) }), Is.False, "One card per player and house.");
+            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent("p1", 5, SpecialCardType.BackOneHouse), new SpecialCardEvent("p2", 5, SpecialCardType.SkipTurn) }), Is.True);
+            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent("p1", 5, SpecialCardType.None) }), Is.False);
+            Assert.That(SpecialCardPlan.IsValid(new[] { new SpecialCardEvent(null, 5, SpecialCardType.Shuffle) }), Is.False, "Every card belongs to a player.");
+            Assert.That(SpecialCardPlan.TryFromSaved(new List<SavedSpecialCard> { new SavedSpecialCard { player = "p1", house = 5, type = "Teleport" } }, out _), Is.False);
+            Assert.That(SpecialCardPlan.TryFromSaved(new List<SavedSpecialCard> { new SavedSpecialCard { player = "p1", house = 5, type = "Shuffle", state = "Lost" } }, out _), Is.False);
             var plan = new SpecialCardPlan();
-            plan.TryRestore(new[] { new SpecialCardEvent(4, SpecialCardType.BackOneHouse) });
-            Assert.That(plan.TryRestore(new[] { new SpecialCardEvent(15, SpecialCardType.BackOneHouse) }), Is.False);
+            plan.TryRestore(new[] { new SpecialCardEvent("p1", 4, SpecialCardType.BackOneHouse) });
+            Assert.That(plan.TryRestore(new[] { new SpecialCardEvent("p1", 15, SpecialCardType.BackOneHouse) }), Is.False);
             Assert.That(plan.Count, Is.EqualTo(1), "A rejected restore leaves the plan untouched.");
         }
 
@@ -238,8 +276,8 @@ namespace Memora.Tests
             Assert.That(turns.TryApplySpecialCard(SpecialCardType.BackOneHouse, out _), Is.False);
             Assert.That(turns.Phase, Is.EqualTo(TurnPhase.Challenge), "A rejected card changes nothing.");
             var plan = new SpecialCardPlan();
-            plan.TryRestore(new[] { new SpecialCardEvent(1, SpecialCardType.BackOneHouse) });
-            Assert.That(plan.TryGetPending(1, true, false, out _), Is.False, "Not shown where going back is impossible.");
+            plan.TryRestore(new[] { new SpecialCardEvent("p1", 1, SpecialCardType.BackOneHouse) });
+            Assert.That(plan.TryGetPending("p1", 1, true, false, out _), Is.False, "Not shown where going back is impossible.");
             Assert.That(plan.RemainingCount, Is.EqualTo(1), "Not consumed either.");
         }
 
@@ -344,74 +382,140 @@ namespace Memora.Tests
         // ---------- GameManager and persistence ----------
 
         [Test]
-        public void GameManagerActivatesTheHouseCardOnceAndSoloNeverPassesTheTurn()
+        public void GameManagerShowsAndConsumesOnlyTheActivePlayersOwnCard()
         {
             GameManager game = StartedGame(2);
-            Assert.That(game.SpecialCards.Count, Is.InRange(3, 4), "Drawn when the match is prepared.");
-            Assert.That(game.TryRestoreBoard(new[] { 7, 7 }, 0, new[] { new SpecialCardEvent(7, SpecialCardType.ForwardOneHouse) }, out string error), Is.True, error);
+            string first = game.Players.Players[0].Id, second = game.Players.Players[1].Id;
+            Assert.That(game.SpecialCards.Count, Is.EqualTo(18), "Drawn per player when the match is prepared: 9 each.");
+            Assert.That(game.SpecialCards.EventsOf(first).Count, Is.EqualTo(9));
+            Assert.That(game.SpecialCards.EventsOf(second).Count, Is.EqualTo(9));
+            // Both players have a card on house 7, with different effects.
+            Assert.That(game.TryRestoreBoard(new[] { 7, 7 }, 0, new[]
+            {
+                new SpecialCardEvent(first, 7, SpecialCardType.ForwardOneHouse), new SpecialCardEvent(second, 7, SpecialCardType.Shuffle)
+            }, out string error), Is.True, error);
             Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.None), "Nothing before the challenge opens.");
             Assert.That(game.TryActivateSpecialCard(out _), Is.False);
             game.Turns.TryBeginChallenge();
-            Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.ForwardOneHouse));
+            Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.ForwardOneHouse), "The active player's own card.");
             Assert.That(game.TryActivateSpecialCard(out SpecialCardOutcome outcome), Is.True);
             Assert.That(outcome.ToHouse, Is.EqualTo(8));
             Assert.That(game.TryActivateSpecialCard(out _), Is.False, "No double activation.");
+            Assert.That(game.SpecialCards.StateOf(first, 7), Is.EqualTo(SpecialCardState.Activated));
+            Assert.That(game.SpecialCards.StateOf(second, 7), Is.EqualTo(SpecialCardState.Pending), "The other player's card on house 7 is untouched.");
             Assert.That(game.Turns.TryCompleteChallenge(out _) && game.TryCompleteBoardChallenge(), Is.True);
             Assert.That(game.Scores.Score, Is.EqualTo(60), "Points of the challenge actually played (6 pairs at house 7).");
             Assert.That(game.Journey.Houses, Is.EqualTo(new[] { 9, 7 }));
+            Assert.That(game.SpecialCards.StateOf(first, 7), Is.EqualTo(SpecialCardState.Activated), "Completing never turns an activated card into an expired one.");
             game.Turns.TryBeginChallenge();
             Assert.That(game.Turns.ActiveHouse, Is.EqualTo(7));
-            Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.None), "The other player finds a normal challenge.");
+            Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.Shuffle), "The second player still finds their own card on house 7.");
 
             for (int match = 0; match < 40; match++)
             {
                 GameManager solo = StartedGame(1);
+                Assert.That(solo.SpecialCards.Count, Is.EqualTo(9));
                 Assert.That(solo.SpecialCards.Events.Any(item => item.Type == SpecialCardType.SkipTurn), Is.False);
             }
         }
 
         [Test]
-        public void SpecialCardsRoundTripThroughTheSaveAndAreNeverRedrawn()
+        public void CompletingThePairsWithTheCardHiddenAppliesNothingAndClosesTheOpportunity()
+        {
+            GameManager game = StartedGame(2);
+            string first = game.Players.Players[0].Id, second = game.Players.Players[1].Id;
+            Assert.That(game.TryRestoreBoard(new[] { 4, 4 }, 0, new[]
+            {
+                new SpecialCardEvent(first, 4, SpecialCardType.BackOneHouse), new SpecialCardEvent(second, 4, SpecialCardType.BackOneHouse)
+            }, out string error), Is.True, error);
+            game.Turns.TryBeginChallenge();
+            Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.BackOneHouse), "The card hides among the pairs.");
+            // The player finds every pair and never reveals it: the challenge completes normally.
+            Assert.That(game.Turns.TryCompleteChallenge(out int destination) && destination == 5, Is.True, "No card needs to be revealed to finish.");
+            Assert.That(game.TryCompleteBoardChallenge(), Is.True);
+            Assert.That(game.Journey.Houses, Is.EqualTo(new[] { 5, 4 }), "The normal advance; the hidden 'Volte uma casa' had no effect.");
+            Assert.That(game.Scores.Score, Is.EqualTo(40), "The normal reward for the 4 pairs.");
+            Assert.That(game.SpecialCards.StateOf(first, 4), Is.EqualTo(SpecialCardState.Expired), "Closed without activation.");
+            Assert.That(game.SpecialCards.StateOf(second, 4), Is.EqualTo(SpecialCardState.Pending), "Only that player's opportunity closed.");
+            game.Turns.TryBeginChallenge();
+            Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.BackOneHouse), "The second player still has their card there.");
+
+            // Back at house 4 later (e.g. after going back), the expired card does not come back.
+            Assert.That(game.TryRestoreBoard(new[] { 4, 4 }, 0, game.SpecialCards.Events, out error), Is.True, error);
+            game.Turns.TryBeginChallenge();
+            Assert.That(game.PendingSpecialCard, Is.EqualTo(SpecialCardType.None));
+        }
+
+        [Test]
+        public void IndividualSpecialCardsRoundTripThroughTheSaveAndAreNeverRedrawn()
         {
             PlayerSetup.TryCreate(2, null, out var roster, out _);
             var plan = new SpecialCardPlan();
-            plan.TryRestore(new[] { new SpecialCardEvent(4, SpecialCardType.SkipTurn), new SpecialCardEvent(9, SpecialCardType.BackOneHouse, true) });
+            plan.TryRestore(new[]
+            {
+                new SpecialCardEvent(roster[0].Id, 4, SpecialCardType.SkipTurn), new SpecialCardEvent(roster[1].Id, 4, SpecialCardType.Shuffle, SpecialCardState.Activated),
+                new SpecialCardEvent(roster[0].Id, 9, SpecialCardType.BackOneHouse, SpecialCardState.Expired)
+            });
             SaveData data = SaveData.CreateBoardCheckpoint("memory", 0, 0, roster, new[] { 5, 3 }, 1, plan.ToSaved());
             Assert.That(SaveManager.TryValidate(data, out string error), Is.True, error);
             SaveData copy = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(data));
             Assert.That(copy.version, Is.EqualTo(SaveData.CurrentVersion));
             Assert.That(copy.specialCardsPlanned, Is.True);
+            Assert.That(copy.specialCards.Select(card => card.player), Is.EqualTo(new[] { roster[0].Id, roster[1].Id, roster[0].Id }), "Saved per player.");
+            Assert.That(copy.specialCards.Select(card => card.state), Is.EqualTo(new[] { "Pending", "Activated", "Expired" }), "Activated and expired are told apart.");
             Assert.That(SpecialCardPlan.TryFromSaved(copy.specialCards, out List<SpecialCardEvent> restored), Is.True);
             Assert.That(restored, Is.EqualTo(plan.Events));
             copy.specialCards[0].house = 15;
             Assert.That(SaveManager.TryValidate(copy, out _), Is.False, "A corrupt distribution is reported, not silently used.");
+            copy.specialCards[0].house = 4;
+            copy.specialCards[0].player = "someone-else";
+            Assert.That(SaveManager.TryValidate(copy, out _), Is.False, "Cards must belong to players of the save.");
 
             GameManager game = StartedGame(2);
-            Assert.That(game.TryRestoreBoard(new[] { 5, 3 }, 1, restored, out error), Is.True, error);
-            Assert.That(game.SpecialCards.Events, Is.EqualTo(plan.Events), "Continue restores, never redraws.");
+            Assert.That(game.TryRestoreBoard(new[] { 5, 3 }, 1, restored, out error), Is.False, "Cards of another roster are rejected.");
+            var ours = restored.Select((item, i) => new SpecialCardEvent(game.Players.Players[i == 1 ? 1 : 0].Id, item.House, item.Type, item.State)).ToList();
+            Assert.That(game.TryRestoreBoard(new[] { 5, 3 }, 1, ours, out error), Is.True, error);
+            Assert.That(game.SpecialCards.Events, Is.EqualTo(ours), "Continue restores, never redraws.");
         }
 
-        [Test]
-        public void SavesFromBeforeSpecialCardsAreMigratedNotDiscarded()
+        [TestCase(SaveData.IndividualHousesVersion)] [TestCase(SaveData.SharedSpecialCardsVersion)]
+        public void OlderSavesReceiveIndividualCardsWithoutReopeningPastHouses(int version)
         {
             PlayerSetup.TryCreate(2, null, out var roster, out _);
-            SaveData v2 = SaveData.CreateBoardCheckpoint("memory", 0, 30, roster, new[] { 6, 4 }, 0);
-            v2.version = SaveData.IndividualHousesVersion;
-            v2.specialCardsPlanned = false;
-            v2.specialCards = null;
-            // A version-2 file has no special-card fields at all.
-            string json = JsonUtility.ToJson(v2).Replace(",\"specialCardsPlanned\":false", string.Empty).Replace(",\"specialCards\":[]", string.Empty);
+            SaveData old = SaveData.CreateBoardCheckpoint("memory", 0, 30, roster, new[] { 6, 4 }, 0);
+            old.version = version;
+            string json;
+            if (version == SaveData.IndividualHousesVersion)
+            {
+                old.specialCardsPlanned = false;
+                old.specialCards = null;
+                // A version-2 file has no special-card fields at all.
+                json = JsonUtility.ToJson(old).Replace(",\"specialCardsPlanned\":false", string.Empty).Replace(",\"specialCards\":[]", string.Empty);
+            }
+            else
+            {
+                // A version-3 file has one shared list (no player, no state).
+                old.specialCards = new List<SavedSpecialCard> { new SavedSpecialCard { house = 8, type = "SkipTurn" }, new SavedSpecialCard { house = 12, type = "BackOneHouse", consumed = true } };
+                json = JsonUtility.ToJson(old);
+            }
             SaveData loaded = JsonUtility.FromJson<SaveData>(json);
             Assert.That(SaveManager.TryValidate(loaded, out string error), Is.True, error);
             loaded.MigrateLegacy();
             Assert.That(loaded.version, Is.EqualTo(SaveData.CurrentVersion));
-            Assert.That(loaded.specialCardsPlanned, Is.False, "The distribution is drawn once on continue.");
-            Assert.That(loaded.players.Select(player => player.house), Is.EqualTo(new[] { 6, 4 }));
+            Assert.That(loaded.specialCardsPlanned, Is.False, "The individual distribution is drawn once on continue.");
+            Assert.That(loaded.specialCards, Is.Empty, "The shared list is not carried over.");
+            Assert.That(loaded.players.Select(player => player.house), Is.EqualTo(new[] { 6, 4 }), "Progress is kept.");
+            Assert.That(loaded.cooperativeScore, Is.EqualTo(30));
             Assert.That(SaveManager.TryValidate(loaded, out error), Is.True, error);
 
             GameManager game = StartedGame(2);
             Assert.That(game.TryRestoreBoard(new[] { 6, 4 }, 0, null, out error), Is.True, error);
-            Assert.That(game.SpecialCards.Count, Is.InRange(3, 4), "Old progress receives a distribution instead of being dropped.");
+            string first = game.Players.Players[0].Id, second = game.Players.Players[1].Id;
+            Assert.That(game.SpecialCards.EventsOf(first).Count, Is.EqualTo(9), "Old progress receives an individual distribution.");
+            Assert.That(game.SpecialCards.EventsOf(first).Where(item => item.House < 6).All(item => item.Expired), Is.True, "Houses already passed are closed.");
+            Assert.That(game.SpecialCards.EventsOf(first).Where(item => item.House >= 6).All(item => !item.Consumed), Is.True);
+            Assert.That(game.SpecialCards.EventsOf(second).Where(item => item.House < 4).All(item => item.Expired), Is.True);
+            Assert.That(game.SpecialCards.EventsOf(second).Where(item => item.House >= 4).All(item => !item.Consumed), Is.True);
         }
 
         // ---------- grid ----------
