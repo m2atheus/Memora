@@ -30,12 +30,13 @@ namespace Memora.Core
         private TurnController turns;
         /// <summary>Individual turns over the roster order (PlayerManager) and each player's house (Journey).</summary>
         public TurnController Turns => turns ??= new TurnController(Players, Journey);
-        /// <summary>Special cards of the current match: drawn once per new match, restored on continue.</summary>
+        /// <summary>Each player's own special cards: drawn once per new match, restored on continue.</summary>
         public SpecialCardPlan SpecialCards { get; } = new SpecialCardPlan();
         public SpecialCardSettings SpecialCardSettings => specialCards ??= new SpecialCardSettings();
-        /// <summary>The special card to hide in the running challenge (None for a normal challenge).</summary>
+        /// <summary>The active player's own card to hide in the running challenge (None for a normal challenge).</summary>
         public SpecialCardType PendingSpecialCard
-            => Turns.Phase == TurnPhase.Challenge && SpecialCards.TryGetPending(Turns.ChallengeHouse, Turns.CanSkipTurn, Turns.CanRetreat, out SpecialCardType type)
+            => Turns.Phase == TurnPhase.Challenge && Turns.ActivePlayer != null
+                && SpecialCards.TryGetPending(Turns.ActivePlayer.Id, Turns.ChallengeHouse, Turns.CanSkipTurn, Turns.CanRetreat, out SpecialCardType type)
                 ? type : SpecialCardType.None;
         public bool IsPlaying => StateMachine.CurrentState == GameState.Playing;
         public int SessionVersion { get; private set; }
@@ -98,8 +99,11 @@ namespace Memora.Core
                 Scores.AddPoints(score);
                 Journey.Configure(roster.Count);
                 Turns.Reset();
-                // A different distribution for every new match; a continued match replaces it with the saved one.
-                SpecialCards.Generate(SpecialCardSettings, roster.Count == 1, new System.Random(System.Guid.NewGuid().GetHashCode()));
+                // A different, individual distribution for every player of every new match; a continued match replaces
+                // it with the saved one.
+                var playerIds = new List<string>();
+                foreach (PlayerData player in roster) playerIds.Add(player.Id);
+                SpecialCards.Generate(SpecialCardSettings, playerIds, roster.Count == 1, new System.Random(System.Guid.NewGuid().GetHashCode()));
                 if (boardData != null)
                     Board.Configure(boardData.Tiles);
                 else
@@ -149,8 +153,13 @@ namespace Memora.Core
         {
             // Points follow the pairs actually solved, even if a special card moved the piece meanwhile.
             int points = Turns.ChallengePairCount * 10;
+            string playerId = Turns.ActivePlayer != null ? Turns.ActivePlayer.Id : null;
+            int house = Turns.ChallengeHouse;
             if (!Turns.TryCommitAdvance()) return false;
             Scores.AddPoints(points);
+            // Special cards are optional: a card left hidden when the pairs were found has no effect, and that
+            // player's opportunity at this house is over (only theirs; an activated card stays activated).
+            if (playerId != null) SpecialCards.TryExpire(playerId, house);
             return true;
         }
 
@@ -164,9 +173,11 @@ namespace Memora.Core
             outcome = default;
             if (isChangingFlow || !IsPlaying || Turns.Phase != TurnPhase.Challenge) return false;
             int house = Turns.ChallengeHouse;
-            if (!SpecialCards.TryGetPending(house, Turns.CanSkipTurn, Turns.CanRetreat, out SpecialCardType type)) return false;
+            string playerId = Turns.ActivePlayer.Id;
+            if (!SpecialCards.TryGetPending(playerId, house, Turns.CanSkipTurn, Turns.CanRetreat, out SpecialCardType type)) return false;
             if (!Turns.TryApplySpecialCard(type, out outcome)) return false;
-            SpecialCards.TryConsume(house);
+            // Only the player who revealed it: another player's card on the same house stays available.
+            SpecialCards.TryConsume(playerId, house);
             return true;
         }
 
@@ -175,8 +186,10 @@ namespace Memora.Core
             => TryRestoreBoard(houses, activePlayer, null, out error);
 
         /// <summary>
-        /// Same, plus the saved special cards. <paramref name="specialCards"/> null means the save predates special
-        /// cards: the distribution drawn when the session was configured is kept and saved with the next checkpoint.
+        /// Same, plus the saved individual special cards. <paramref name="specialCards"/> null means the save has no
+        /// individual distribution yet (older versions): the one drawn when the session was configured is kept, with
+        /// each player's houses behind them already closed (those challenges are done), and saved with the next
+        /// checkpoint. Saved cards must belong to players of this roster.
         /// </summary>
         public bool TryRestoreBoard(IReadOnlyList<int> houses, int activePlayer, IReadOnlyList<SpecialCardEvent> specialCards, out string error)
         {
@@ -184,11 +197,20 @@ namespace Memora.Core
             if (houses == null || houses.Count != Players.Players.Count || activePlayer < 0 || activePlayer >= Players.Players.Count) return false;
             foreach (int house in houses)
                 if (house < 1 || house > BoardJourney.HouseCount) return false;
-            if (specialCards != null && !SpecialCardPlan.IsValid(specialCards)) return false;
+            if (specialCards != null)
+            {
+                if (!SpecialCardPlan.IsValid(specialCards)) return false;
+                var ids = new HashSet<string>();
+                foreach (PlayerData player in Players.Players) ids.Add(player.Id);
+                foreach (SpecialCardEvent item in specialCards)
+                    if (!ids.Contains(item.PlayerId)) return false;
+            }
             Journey.Restore(houses);
             Players.TrySetTurn(activePlayer);
             Turns.Reset();
             if (specialCards != null) SpecialCards.TryRestore(specialCards);
+            else
+                for (int i = 0; i < Players.Players.Count; i++) SpecialCards.ExpireBehind(Players.Players[i].Id, houses[i]);
             error = string.Empty;
             return true;
         }

@@ -57,8 +57,8 @@ namespace Memora.Core
                     return new SaveLoadResult(SaveStatus.Incompatible, null, "O progresso salvo é de outra versão do jogo.");
                 if (!TryValidate(data, out string error))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, error);
-                // Version-1 progress (shared house) is converted to individual houses, and versions 1-2 receive their
-                // special cards on continue: old progress is kept, never discarded.
+                // Version-1 progress (shared house) is converted to individual houses, and versions 1-3 receive their
+                // individual special cards on continue: old progress is kept, never discarded.
                 data.MigrateLegacy();
                 if (!TryValidate(data, out error))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, error);
@@ -131,9 +131,15 @@ namespace Memora.Core
                 || data.levelProgress != Math.Min(data.boardCompletedChallenges, 14)
                 || (data.checkpoint == "board-finished") != (data.boardCompletedChallenges == 15))) return false;
             if (board && data.version >= SaveData.IndividualHousesVersion && !ValidIndividualBoard(data)) return false;
-            // Version 3: a planned distribution must be well formed (houses 1-14, one card per house, known effects).
-            if (data.version == SaveData.CurrentVersion && data.specialCardsPlanned
-                && !SpecialCardPlan.TryFromSaved(data.specialCards, out _)) return false;
+            // Current version: a planned distribution must be well formed (houses 1-14, one card per player and
+            // house, known effects and states) and every card must belong to a player of this save. Version 3's
+            // shared list is not checked here: it is replaced on load (see SaveData.MigrateLegacy).
+            if (data.version == SaveData.CurrentVersion && data.specialCardsPlanned)
+            {
+                if (!SpecialCardPlan.TryFromSaved(data.specialCards, out List<SpecialCardEvent> events)) return false;
+                foreach (SpecialCardEvent item in events)
+                    if (!data.players.Exists(player => player != null && player.id == item.PlayerId)) return false;
+            }
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var characters = new HashSet<string>(StringComparer.Ordinal);
             foreach (SavedPlayerData player in data.players)

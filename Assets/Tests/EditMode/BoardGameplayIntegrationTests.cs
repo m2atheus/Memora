@@ -106,7 +106,7 @@ namespace Memora.Tests
                 yield return Ready(controller);
                 CheckTurnHud(controller, 0, names[0], 1);
                 Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(8), "House 1 starts with initial difficulty (4 pairs).");
-                Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "Houses 1 and 2 never hide special cards.");
+                Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "House 1 (the start) never hides a special card.");
                 Assert.That(controller.Challenge.SlotCount, Is.EqualTo(10), "Houses 1-5 always show 10 cards.");
                 Assert.That(controller.Challenge.EmptySlots.Count, Is.EqualTo(2), "A common first-phase challenge: 4 pairs + 2 empty cards.");
                 AssertEducationalPairs(controller.Challenge, true);
@@ -167,17 +167,24 @@ namespace Memora.Tests
                 {
                     yield return SaveAndExit();
                     yield return SoloBackFlow();
-                    yield return ContinueWith(new[] { 14 }, 0, new SavedSpecialCard[0]);
+                    // House 14 hides a "Volte uma casa!" that is never revealed: finding the 8 pairs is enough, the card
+                    // has no effect and the player arrives normally.
+                    yield return ContinueWith(new[] { 14 }, 0, new[] { (0, 14, "BackOneHouse") });
                     controller = Controller();
                     yield return Ready(controller);
                     Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(16), "House 14 uses advanced difficulty (8 pairs).");
+                    Assert.That(controller.Challenge.SpecialType, Is.EqualTo(SpecialCardType.BackOneHouse));
+                    Assert.That(controller.Challenge.SlotCount, Is.EqualTo(17), "The card hides among the pairs.");
                     AssertEducationalPairs(controller.Challenge, false);
                     AssertCardsInsidePanel(controller);
+                    MemoryCardUI hidden = controller.Challenge.GetComponentsInChildren<MemoryCardUI>().First(card => card.Index == controller.Challenge.SpecialSlot);
                     yield return Solve(controller.Challenge);
+                    Assert.That(hidden.IsFaceUp || controller.Challenge.SpecialRevealed, Is.False, "The special card is never revealed automatically.");
                     yield return WaitUntil(() => controller.UI.CompletionVisible, "solo finish");
                     Assert.That(session.Game.StateMachine.CurrentState, Is.EqualTo(GameState.Finished));
-                    Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 15 }));
+                    Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 15 }), "Completed with the special card still hidden, and no step back.");
                     Assert.That(session.Saves.Load().Data.checkpoint, Is.EqualTo("board-finished"));
+                    Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 14).state, Is.EqualTo("Expired"), "Closed without activation, and saved.");
                     BoardGameplayPreview.CaptureCurrent("completed-1");
                     Button("FinishReturnButton").onClick.Invoke();
                 }
@@ -289,16 +296,18 @@ namespace Memora.Tests
         /// </summary>
         private IEnumerator SpecialCardsFlow(string[] names)
         {
-            yield return ContinueWith(new[] { 4, 11, 15, 8 }, 0, new SavedSpecialCard[]
+            // Each card belongs to one player. Player 2 also has a card on house 4 (where player 1 starts) and player 1
+            // one on house 11 (where player 2 starts): nobody else's card is ever shown or consumed.
+            yield return ContinueWith(new[] { 4, 11, 15, 8 }, 0, new[]
             {
-                new SavedSpecialCard { house = 4, type = "ForwardOneHouse" },
-                new SavedSpecialCard { house = 6, type = "Shuffle" },
-                new SavedSpecialCard { house = 8, type = "SkipTurn" },
-                new SavedSpecialCard { house = 11, type = "BackOneHouse" }
+                (0, 4, "ForwardOneHouse"), (0, 6, "Shuffle"), (0, 11, "SkipTurn"),
+                (1, 4, "Shuffle"), (1, 11, "BackOneHouse"),
+                (3, 8, "SkipTurn")
             });
             BoardGameplayController controller = Controller();
             yield return Ready(controller);
-            Assert.That(session.Game.SpecialCards.Count, Is.EqualTo(4), "Continue restores the saved cards instead of drawing new ones.");
+            Assert.That(session.Game.SpecialCards.Count, Is.EqualTo(6), "Continue restores the saved cards instead of drawing new ones.");
+            string[] ids = session.Game.Players.Players.Select(player => player.Id).ToArray();
 
             // Forward: a normal card is face up first; the special card does not count as the second pick.
             MemoryChallenge challenge = controller.Challenge;
@@ -321,7 +330,8 @@ namespace Memora.Tests
             Assert.That(controller.BoardView.PieceHouse(session.Game.Players.Players[0].Id), Is.EqualTo(5));
             Assert.That(session.Game.Turns.ActiveIndex, Is.Zero, "Forward keeps the turn.");
             Assert.That(challenge.Session.Cards[0].IsFaceUp && !challenge.Session.Cards[0].IsMatched, Is.True, "The first card is still selected, not locked.");
-            Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 4).consumed, Is.True, "Consumed and saved at once.");
+            Assert.That(SavedState(ids, 0, 4), Is.EqualTo("Activated"), "Consumed and saved at once.");
+            Assert.That(SavedState(ids, 1, 4), Is.EqualTo("Pending"), "Player 2's card on the same house stays available.");
             yield return Solve(challenge);
             yield return ReadyFor(controller, 1);
             Assert.That(session.Game.Journey.HouseOf(0), Is.EqualTo(6), "Bonus house and challenge advance, each counted once.");
@@ -341,7 +351,8 @@ namespace Memora.Tests
             yield return WaitUntil(() => controller.IsTransitioning, "back effect start");
             Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 6, 10, 15, 8 }), "Committed at once: only the active piece goes back.");
             Assert.That(session.Game.Turns.ActiveIndex, Is.EqualTo(3), "The turn is already passed (and saved) before the animation.");
-            Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 11).consumed, Is.True);
+            Assert.That(SavedState(ids, 1, 11), Is.EqualTo("Activated"));
+            Assert.That(SavedState(ids, 0, 11), Is.EqualTo("Pending"), "Player 1's own card on house 11 is untouched.");
             Assert.That(session.Saves.Load().Data.players.Select(player => player.house), Is.EqualTo(new[] { 6, 10, 15, 8 }));
             int unmatched = challenge.Session.Cards.Select((card, index) => new { card, index }).First(item => !item.card.IsMatched).index;
             Assert.That(challenge.TrySelect(challenge.SlotOf(unmatched)), Is.False, "The ended challenge takes no more clicks.");
@@ -369,16 +380,24 @@ namespace Memora.Tests
             yield return ShuffleFlow(controller);
             yield return ReadyFor(controller, 1);
             Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 7, 10, 15, 8 }), "The shuffled challenge still advances when solved.");
-            Assert.That(session.Saves.Load().Data.specialCards.All(card => card.consumed), Is.True);
+            // Every card was resolved for its own player only.
+            Assert.That(new[] { SavedState(ids, 0, 4), SavedState(ids, 0, 6), SavedState(ids, 0, 11), SavedState(ids, 1, 4), SavedState(ids, 1, 11), SavedState(ids, 3, 8) },
+                Is.EqualTo(new[] { "Activated", "Activated", "Pending", "Pending", "Activated", "Activated" }));
 
-            // Back at house 8 later, the consumed card never reappears.
+            // Back at house 8 later, the consumed card never reappears; the individual states survive the continue.
             yield return SaveAndExit();
             yield return ContinueWith(new[] { 6, 11, 15, 8 }, 3);
             controller = Controller();
             yield return Ready(controller);
-            Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "A consumed card is gone for everyone, even after continuing.");
+            Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "A consumed card never reappears, even after continuing.");
+            Assert.That(session.Game.SpecialCards.StateOf(ids[1], 4), Is.EqualTo(SpecialCardState.Pending), "Restored per player, not redrawn.");
+            Assert.That(session.Game.SpecialCards.StateOf(ids[0], 6), Is.EqualTo(SpecialCardState.Activated));
+            Assert.That(session.Game.SpecialCards.Count, Is.EqualTo(6));
             yield return SaveAndExit();
         }
+
+        private string SavedState(string[] ids, int player, int house)
+            => session.Saves.Load().Data.specialCards.Single(card => card.player == ids[player] && card.house == house).state;
         /// <summary>
         /// "Embaralhamento!" at house 6 (6 pairs + the special card): one pair is already found and a single card is
         /// waiting. The waiting card turns face down, only the unmatched cards move (with an animation, input blocked),
@@ -410,7 +429,7 @@ namespace Memora.Tests
             Assert.That(challenge.Session.Cards[waiting].IsFaceUp, Is.False, "The waiting card is turned back before anything moves.");
             Assert.That(challenge.Session.HasPendingSelection, Is.False, "Nothing waits for a card that moves.");
             Assert.That(challenge.TrySelect(challenge.SlotOf(waiting)), Is.False, "No clicks while the cards move.");
-            Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 6).consumed, Is.True, "Consumed and saved at once.");
+            Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 6).state, Is.EqualTo("Activated"), "Consumed and saved at once.");
             yield return new WaitForSecondsRealtime(.55f);
             BoardGameplayPreview.CaptureCurrent("special-shuffle-moving");
             Assert.That(challenge.IsShuffling, Is.True, "A visible animation, not an instant swap.");
@@ -463,7 +482,7 @@ namespace Memora.Tests
         /// <summary>Solo: "Volte uma casa!" at house 7 sends the piece to 6 and opens a new challenge there.</summary>
         private IEnumerator SoloBackFlow()
         {
-            yield return ContinueWith(new[] { 7 }, 0, new[] { new SavedSpecialCard { house = 7, type = "BackOneHouse" } });
+            yield return ContinueWith(new[] { 7 }, 0, new[] { (0, 7, "BackOneHouse") });
             BoardGameplayController controller = Controller();
             yield return Ready(controller);
             MemoryChallenge challenge = controller.Challenge;
@@ -619,10 +638,21 @@ namespace Memora.Tests
             Button button = card.GetComponentInChildren<Button>();
             ExecuteEvents.Execute(button.gameObject, new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left }, ExecuteEvents.pointerClickHandler);
         }
-        private IEnumerator ContinueWith(int[] houses, int active, SavedSpecialCard[] specials = null)
+        /// <summary>
+        /// Rewrites the save with the given houses and, optionally, an exact individual distribution:
+        /// (roster index of the owner, house, effect name), all pending.
+        /// </summary>
+        private IEnumerator ContinueWith(int[] houses, int active, (int player, int house, string type)[] specials = null)
         {
             SaveData data = session.Saves.Load().Data;
-            if (specials != null) { data.specialCardsPlanned = true; data.specialCards = specials.ToList(); }
+            if (specials != null)
+            {
+                data.specialCardsPlanned = true;
+                data.specialCards = specials.Select(card => new SavedSpecialCard
+                {
+                    player = data.players[card.player].id, house = card.house, type = card.type, state = "Pending"
+                }).ToList();
+            }
             for (int i = 0; i < houses.Length; i++) data.players[i].house = houses[i];
             data.activePlayerIndex = active;
             data.RefreshBoardSummary();
