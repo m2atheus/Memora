@@ -197,7 +197,8 @@ namespace Memora.Tests
                     Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 15 }), "Completed with the special card still hidden, and no step back.");
                     Assert.That(session.Saves.Load().Data.checkpoint, Is.EqualTo("board-finished"));
                     Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 14).state, Is.EqualTo("Expired"), "Closed without activation, and saved.");
-                    Assert.That(controller.UI.CompletionTitleText, Does.Contain("Parabéns, " + names[0]), "Solo: the player is congratulated by name.");
+                    Assert.That(controller.UI.CompletionTitleText, Is.EqualTo("Fim de partida!"));
+                    Assert.That(controller.UI.CompletionMessageText, Does.Contain("Parabéns, <b>" + names[0] + "</b>! Você completou o percurso!"), "Solo: the player is congratulated by name.");
                     Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[0] }), "Solo: the player alone, highlighted.");
                     Assert.That(controller.UI.ArrivalVisible, Is.False, "Solo ends at once: no intermediate arrival card.");
                     Assert.That(Button("PlayAgainButton").gameObject.activeInHierarchy && Button("FinishReturnButton").gameObject.activeInHierarchy, Is.True);
@@ -574,6 +575,7 @@ namespace Memora.Tests
             Button("PauseButton").onClick.Invoke();
             Assert.That(controller.UI.PauseVisible, Is.True);
             Assert.That(controller.UI.PauseFrameColor, Is.EqualTo(GameplayUI.PauseFrameTone(session.Game.Players.Players[0].Color)), "The frame takes the active piece's colour.");
+            Assert.That(controller.UI.PausePlayerText, Does.Contain("Vez de " + names[0]).And.Contain("Casa 5 de 15"), "The capsule shows who plays and where.");
             Assert.That(Button("WithdrawButton").gameObject.activeInHierarchy && Button("WithdrawButton").interactable, Is.True);
             BoardGameplayPreview.CaptureCurrent("pause-player-1");
             Button("WithdrawButton").onClick.Invoke();
@@ -588,7 +590,7 @@ namespace Memora.Tests
 
             // Player 1 withdraws: three players go on.
             Button("WithdrawButton").onClick.Invoke();
-            Assert.That(controller.UI.WithdrawConfirmText, Does.Contain("os outros 3 jogadores continuam"));
+            Assert.That(controller.UI.WithdrawConfirmText, Does.Contain("os outros jogadores continuarão normalmente"));
             Button("ConfirmWithdrawButton").onClick.Invoke();
             Assert.That(session.Game.Journey.IsWithdrawn(0), Is.True);
             Assert.That(controller.UI.PauseVisible, Is.False, "The pause closes.");
@@ -599,6 +601,8 @@ namespace Memora.Tests
             Assert.That(controller.UI.TurnBannerText, Does.Contain(names[0] + " desistiu").And.Contain("Agora é a vez de " + names[1]));
             yield return ReadyFor(controller, 1);
             Assert.That(controller.BoardView.Pieces[0].IsWithdrawn, Is.True, "The piece is marked as out.");
+            Assert.That(controller.UI.TeamProgressText, Does.Contain("0/3 chegaram"), "HUD: a withdrawal is not an arrival and leaves the total.");
+            Assert.That(controller.UI.HudPlayerColor, Is.EqualTo(session.Game.Players.Players[1].Color), "HUD: the player pill takes the new active piece's colour.");
             Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 5, 6, 7, 8 }), "Nobody moves.");
 
             // Player 2 withdraws mid-challenge, after a pair.

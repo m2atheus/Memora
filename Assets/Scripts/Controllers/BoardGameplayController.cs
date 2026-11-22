@@ -541,23 +541,30 @@ namespace Memora.Controllers
             ui.ShowWithdrawConfirm(player, WithdrawConsequence(game, player));
         }
 
-        /// <summary>What the confirmation tells: who goes on, or who wins as the last player left.</summary>
+        /// <summary>
+        /// What the confirmation tells, from the real state of the match (the rules decide, this only describes):
+        ///   solo                                  → the match ends;
+        ///   one other player left in the race     → that player wins as the last one (or takes the next placement
+        ///                                           when someone already arrived) and the match ends;
+        ///   nobody else left in the race          → the match ends with the final ranking (the others arrived);
+        ///   two or more others still in the race  → this player leaves and the others go on.
+        /// </summary>
         private static string WithdrawConsequence(GameManager game, PlayerData player)
         {
-            if (game.Turns.IsSolo) return "A partida será encerrada.";
+            if (game.Turns.IsSolo) return "Ao desistir, sua partida será encerrada.";
             int racing = game.Journey.RaceCount;
             if (racing == 2)
             {
                 PlayerData other = null;
                 for (int i = 0; i < game.Players.Players.Count; i++)
                     if (game.Journey.IsInRace(i) && game.Players.Players[i].Id != player.Id) other = game.Players.Players[i];
-                if (other == null) return "A partida será encerrada.";
+                if (other == null) return "Ao desistir, a partida será encerrada.";
                 return game.Ranking.Count == 0
                     ? $"<b>{other.DisplayName}</b> vence a partida como último jogador restante!"
                     : $"<b>{other.DisplayName}</b> fica em {GameplayUI.PlacementText(game.Ranking.Count + 1)} e a partida termina.";
             }
-            if (racing <= 1) return "A partida termina e a classificação final é mostrada.";
-            return $"<b>{player.DisplayName}</b> sai da partida e os outros {racing - 1} jogadores continuam.";
+            if (racing <= 1) return "Você sairá da partida, e a classificação final será mostrada.";
+            return "Você sairá da partida, e os outros jogadores continuarão normalmente.";
         }
 
         /// <summary>

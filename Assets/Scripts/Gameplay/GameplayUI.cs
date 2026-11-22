@@ -85,22 +85,25 @@ namespace Memora.Gameplay
             int remaining = BoardJourney.HouseCount - house;
             string remainingText = remaining == 0 ? "Chegada!" : remaining == 1 ? "Falta 1 casa" : $"Faltam {remaining} casas";
             int arrived = game.Journey.FinishedCount;
-            // "Casa 3 / 15": the house number is the readable part, the total is quieter.
-            houseLabel.text = hudInfo != null
-                ? $"Casa {house} <color=#{ColorUtility.ToHtmlStringRGB(MutedInk)}>/ {BoardJourney.HouseCount}</color>"
-                : houseText;
-            // Players who withdrew no longer count in the team total.
-            progressLabel.text = solo ? remainingText : $"Equipe: {arrived}/{game.Journey.ParticipantCount} chegaram";
+            // "Casa 3 / 15", all in navy as in the approved HUD.
+            houseLabel.text = hudInfo != null ? $"Casa {house} / {BoardJourney.HouseCount}" : houseText;
+            // "Equipe:" in blue, the count in navy. Arrivals only: players who withdrew are neither counted as arrived
+            // nor in the total (the participants the match still waits for or already placed).
+            progressLabel.text = solo ? remainingText
+                : hudInfo != null ? $"<color=#2B6FD6>Equipe:</color> {arrived}/{game.Journey.ParticipantCount} chegaram"
+                : $"Equipe: {arrived}/{game.Journey.ParticipantCount} chegaram";
             // The name is the key information: bold, in the character's colour darkened for contrast on the light chip.
             string name = $"<b><color=#{ColorUtility.ToHtmlStringRGB(ReadableTone(active.Color))}>{active.DisplayName}</color></b>";
             pauseStatus = solo ? $"{name} • Casa {house} de {BoardJourney.HouseCount}"
                 : $"Vez de {name} • Casa {house} de {BoardJourney.HouseCount}";
+            // Pause capsule: the name line and the house line.
+            pauseNameText = solo ? active.DisplayName : $"Vez de {active.DisplayName}";
+            pauseHouseText = $"Casa {house} de {BoardJourney.HouseCount}";
             RefreshTeam(game);
             // Individual progress: from house 1 (empty) to the arrival star (full).
             SetProgress((house - 1) / (float)(BoardJourney.HouseCount - 1));
-            if (playerAccent != null) playerAccent.color = active.Color;
-            if (playerSegment != null) playerSegment.color = Color.Lerp(active.Color, Color.white, .8f);
-            if (turnPill != null) turnPill.color = ReadableTone(active.Color);
+            // Player pill in the active piece's colours (glides over and pulses the avatar when the turn changes).
+            ApplyHudPlayer(active, activeId != null && activeId != active.Id);
             // Short highlights when the turn changes, the house changes or someone arrives.
             if (activeId != null && activeId != active.Id && playerChip != null) StartCoroutine(UIMotion.Pop(playerChip, .06f, .4f));
             if (shownHouse != 0 && shownHouse != house && houseBadge != null) StartCoroutine(UIMotion.Pop(houseBadge, .14f, .36f));
@@ -200,7 +203,7 @@ namespace Memora.Gameplay
                 pauseFeedback.text = solo ? "Hora de respirar fundo! Quando quiser, é só continuar."
                     : "Hora de respirar fundo! Quando a equipe quiser, é só continuar.";
                 if (pauseStatusLabel != null) pauseStatusLabel.text = pauseStatus;
-                if (pausePortrait != null) { pausePortrait.sprite = activePortrait.sprite; pausePortrait.enabled = pausePortrait.sprite != null; }
+                RefreshPauseCapsule();
             }
             if (!paused) HideWithdrawConfirm();
             if (pauseModal != null) { if (paused) pauseModal.Show(); else pauseModal.Hide(); }
@@ -268,7 +271,7 @@ namespace Memora.Gameplay
         private void ApplyProgress(float value)
         {
             // A visible sliver keeps the rounded fill readable at 0%.
-            progressFillRect.anchorMax = new Vector2(Mathf.Clamp(value, .04f, 1f), 1f);
+            progressFillRect.anchorMax = new Vector2(Mathf.Clamp(value, ProgressMinFraction, 1f), 1f);
             progressFillRect.gameObject.SetActive(true);
         }
 
