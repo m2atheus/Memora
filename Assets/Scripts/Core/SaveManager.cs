@@ -57,8 +57,9 @@ namespace Memora.Core
                     return new SaveLoadResult(SaveStatus.Incompatible, null, "O progresso salvo é de outra versão do jogo.");
                 if (!TryValidate(data, out string error))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, error);
-                // Version-1 progress (shared house) is converted to individual houses, and versions 1-3 receive their
-                // individual special cards on continue: old progress is kept, never discarded.
+                // Version-1 progress (shared house) is converted to individual houses, versions 1-3 receive their
+                // individual special cards on continue and versions 1-4 continue in the "Classic" difficulty (their
+                // own card counts): old progress is kept, never discarded.
                 data.MigrateLegacy();
                 if (!TryValidate(data, out error))
                     return new SaveLoadResult(SaveStatus.Corrupt, null, error);
@@ -140,12 +141,16 @@ namespace Memora.Core
                 foreach (SpecialCardEvent item in events)
                     if (!data.players.Exists(player => player != null && player.id == item.PlayerId)) return false;
             }
-            // Unfinished challenges: well formed, one per player at most, owned by a player of this save.
+            if (!ValidStandings(data, board)) return false;
+            // Difficulty: a known name in current saves; older saves have none and continue in "Classic".
+            if (!data.TryGetDifficulty(out GameDifficulty difficulty)) return false;
+            // Unfinished challenges: well formed for the match's difficulty (never resized), one per player at most,
+            // owned by a player of this save.
             if (data.challenges != null)
             {
                 var owners = new HashSet<string>(StringComparer.Ordinal);
                 foreach (SavedChallenge challenge in data.challenges)
-                    if (!ChallengeRecords.IsValid(challenge) || !owners.Add(challenge.player)
+                    if (!ChallengeRecords.IsValid(challenge, difficulty) || !owners.Add(challenge.player)
                         || !data.players.Exists(player => player != null && player.id == challenge.player)) return false;
             }
             var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -166,22 +171,69 @@ namespace Memora.Core
             return true;
         }
 
-        /// <summary>Each player has a house in 1-15; a running board has an active player who has not arrived.</summary>
+        /// <summary>
+        /// Each player has a house in 1-15; the board is finished exactly when nobody is left in the race (arrived,
+        /// withdrew or classified as the last standing); a running board has an active player still in the race.
+        /// </summary>
         private static bool ValidIndividualBoard(SaveData data)
         {
-            int steps = 0, arrived = 0;
+            int steps = 0, outOfRace = 0;
             foreach (SavedPlayerData player in data.players)
             {
                 if (player == null || player.house < 1 || player.house > SaveData.ArrivalHouse) return false;
                 steps += player.house - 1;
-                if (player.house == SaveData.ArrivalHouse) arrived++;
+                if (data.IsOutOfRace(player)) outOfRace++;
             }
-            bool finished = arrived == data.players.Count;
-            int activeHouse = data.players[data.activePlayerIndex].house;
+            bool finished = outOfRace == data.players.Count;
+            SavedPlayerData active = data.players[data.activePlayerIndex];
             return (data.checkpoint == "board-finished") == finished
-                && (finished || activeHouse < SaveData.ArrivalHouse)
+                && (finished || !data.IsOutOfRace(active))
                 && data.boardCompletedChallenges == steps
-                && data.levelProgress == activeHouse - 1;
+                && data.levelProgress == active.house - 1;
+        }
+
+        /// <summary>
+        /// Optional placements and withdrawals (absent in older files):
+        ///   • withdrawn players: distinct players of this save, not on the arrival;
+        ///   • last standing: a player of this save who did not withdraw, not on the arrival, last of the arrival order,
+        ///     and only when nobody else is left in the race;
+        ///   • arrival order: distinct players, each on the arrival (or the last standing), never a withdrawn one.
+        /// Only a board checkpoint has any of them.
+        /// </summary>
+        private static bool ValidStandings(SaveData data, bool board)
+        {
+            bool hasOrder = data.arrivalOrder != null && data.arrivalOrder.Count > 0;
+            bool hasWithdrawn = data.withdrawnPlayers != null && data.withdrawnPlayers.Count > 0;
+            bool hasLast = !string.IsNullOrEmpty(data.lastStanding);
+            if (!hasOrder && !hasWithdrawn && !hasLast) return true;
+            if (!board) return false;
+            SavedPlayerData Find(string id) => data.players.Find(player => player != null && player.id == id);
+            var withdrawn = new HashSet<string>(StringComparer.Ordinal);
+            if (hasWithdrawn)
+                foreach (string id in data.withdrawnPlayers)
+                {
+                    SavedPlayerData player = string.IsNullOrEmpty(id) ? null : Find(id);
+                    if (player == null || player.house == SaveData.ArrivalHouse || !withdrawn.Add(id)) return false;
+                }
+            if (hasLast)
+            {
+                SavedPlayerData last = Find(data.lastStanding);
+                if (last == null || last.house == SaveData.ArrivalHouse || withdrawn.Contains(last.id)) return false;
+                if (!hasOrder || data.arrivalOrder[data.arrivalOrder.Count - 1] != last.id) return false;
+                foreach (SavedPlayerData player in data.players)
+                    if (player != last && player.house != SaveData.ArrivalHouse && !withdrawn.Contains(player.id)) return false;
+            }
+            if (hasOrder)
+            {
+                var placed = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string id in data.arrivalOrder)
+                {
+                    SavedPlayerData player = string.IsNullOrEmpty(id) ? null : Find(id);
+                    if (player == null || !placed.Add(id) || withdrawn.Contains(id)) return false;
+                    if (player.house != SaveData.ArrivalHouse && id != data.lastStanding) return false;
+                }
+            }
+            return true;
         }
 
         private static bool ValidColor(float value) => !float.IsNaN(value) && !float.IsInfinity(value) && value >= 0f && value <= 1f;

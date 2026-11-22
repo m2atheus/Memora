@@ -105,9 +105,10 @@ namespace Memora.Views
             UISkin.Style(countLabel, font, 40f, MemoraPanelStyle.Navy, TextAlignmentOptions.Center);
             countLabel.fontStyle = FontStyles.Bold;
             countPill = pill;
-            // With many players the team card is taller: the counter sits centred in the free space instead of
-            // leaving a large gap below it (the spacers take no room when there is none to spare).
-            CenterInFreeSpace(counterRow);
+            // ---- Difficulty: three rounded options in the free space under the counter (shared by the whole team).
+            // This space used to centre the counter; the options now fill it, so the panel keeps its six-player
+            // height and the team list keeps all of its room. ----
+            BuildDifficultySelector(rounded, font, ApprovedDifficultyPalette(), MemoraPanelStyle.Navy, 30f);
             LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
             FitCountPill();
 
@@ -162,25 +163,6 @@ namespace Memora.Views
             countLabel.textWrappingMode = TextWrappingModes.NoWrap;
             countLabel.overflowMode = TextOverflowModes.Overflow;
             countLabel.fontSizeMin = CountMinFontSize;
-        }
-
-        private static void CenterInFreeSpace(RectTransform element)
-        {
-            Transform column = element.parent;
-            if (column == null || !column.TryGetComponent(out VerticalLayoutGroup layout)) return;
-            layout.childControlHeight = true;
-            int index = element.GetSiblingIndex();
-            Spacer("CounterSpacerAbove", column, index);
-            Spacer("CounterSpacerBelow", column, index + 2);
-        }
-
-        private static void Spacer(string name, Transform parent, int siblingIndex)
-        {
-            RectTransform spacer = UISkin.NewRect(name, parent, Vector2.zero, Vector2.zero);
-            LayoutElement element = spacer.gameObject.AddComponent<LayoutElement>();
-            element.minHeight = element.preferredHeight = 0f;
-            element.flexibleHeight = 1f;
-            spacer.SetSiblingIndex(siblingIndex);
         }
 
         private void StyleRow(TMP_InputField input, MenuPanelArt art, Sprite rounded, TMP_FontAsset font)
@@ -378,6 +360,14 @@ namespace Memora.Views
             pill.rectTransform.SetAsFirstSibling();
             AddOutline(pill, Pick(t => t.quantityBorder, new Color32(132, 207, 201, 255)));
             UISkin.Style(countLabel, title, 40f, ink, TextAlignmentOptions.Center);
+            // Difficulty under the counter, in the same card (same layout as the approved look, legacy colours).
+            BuildDifficultySelector(rounded, body, new DifficultyPalette
+            {
+                idleFill = Color.white, selectedFill = new Color32(214, 240, 255, 255),
+                idleBorder = Pick(t => t.quantityBorder, new Color32(132, 207, 201, 255)), selectedBorder = header,
+                title = ink, selectedTitle = headerDeep, description = secondary,
+                radioIdle = fieldBorder, radioSelected = header, idleBorderWidth = 2f, selectedBorderWidth = 3f
+            }, ink, 28f);
 
             // ---- Section 2: team (soft-blue card, numbered badges, defined white fields, piece buttons). ----
             Section("MembersColumn", rounded, Pick(t => t.membersCard, new Color32(224, 236, 255, 255)), Pick(t => t.membersBorder, new Color32(160, 192, 238, 255)));

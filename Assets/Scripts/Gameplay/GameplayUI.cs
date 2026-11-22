@@ -89,7 +89,8 @@ namespace Memora.Gameplay
             houseLabel.text = hudInfo != null
                 ? $"Casa {house} <color=#{ColorUtility.ToHtmlStringRGB(MutedInk)}>/ {BoardJourney.HouseCount}</color>"
                 : houseText;
-            progressLabel.text = solo ? remainingText : $"Equipe: {arrived}/{game.Journey.PlayerCount} chegaram";
+            // Players who withdrew no longer count in the team total.
+            progressLabel.text = solo ? remainingText : $"Equipe: {arrived}/{game.Journey.ParticipantCount} chegaram";
             // The name is the key information: bold, in the character's colour darkened for contrast on the light chip.
             string name = $"<b><color=#{ColorUtility.ToHtmlStringRGB(ReadableTone(active.Color))}>{active.DisplayName}</color></b>";
             pauseStatus = solo ? $"{name} • Casa {house} de {BoardJourney.HouseCount}"
@@ -201,6 +202,7 @@ namespace Memora.Gameplay
                 if (pauseStatusLabel != null) pauseStatusLabel.text = pauseStatus;
                 if (pausePortrait != null) { pausePortrait.sprite = activePortrait.sprite; pausePortrait.enabled = pausePortrait.sprite != null; }
             }
+            if (!paused) HideWithdrawConfirm();
             if (pauseModal != null) { if (paused) pauseModal.Show(); else pauseModal.Hide(); }
             else pauseOverlay.SetActive(paused);
             // A real pause: the challenge behind steps out of focus (state kept) instead of stacking under the card.
@@ -253,29 +255,6 @@ namespace Memora.Gameplay
         public void HideTurnBanner()
         {
             if (TurnBannerVisible) FadeBanner(false);
-        }
-
-        public void ShowCompletion(IReadOnlyList<PlayerData> players)
-        {
-            HideChallenge();
-            ShowPaused(false);
-            HideTurnBanner();
-            bool alone = players.Count == 1;
-            if (completionTitle != null) completionTitle.text = alone ? $"Parabéns, {players[0].DisplayName}!" : "Parabéns, equipe!";
-            if (completionMessage != null) completionMessage.text = alone
-                ? "Você chegou ao fim do percurso! Cada lembrança fez a diferença."
-                : "Todos chegaram! Cada lembrança e cada ajuda fizeram a diferença.";
-            for (int i = 0; i < completionPortraits.Length; i++)
-            {
-                completionPortraits[i].transform.parent.gameObject.SetActive(i < players.Count);
-                if (i >= players.Count) continue;
-                completionPortraits[i].sprite = catalog.GetSprite(players[i].CharacterId);
-                completionNames[i].text = players[i].DisplayName;
-            }
-            LayoutCompletionRows(players.Count);
-            if (completionModal != null) completionModal.Show();
-            else completionOverlay.SetActive(true);
-            if (isActiveAndEnabled) StartCoroutine(Celebrate());
         }
 
         private void SetProgress(float value)
@@ -336,17 +315,6 @@ namespace Memora.Gameplay
             rect.anchoredPosition = bannerBasePosition;
             if (!showing) turnBanner.gameObject.SetActive(false);
             bannerFade = null;
-        }
-
-        private IEnumerator Celebrate()
-        {
-            yield return new WaitForSecondsRealtime(.2f);
-            if (completionPanel == null) yield break;
-            Sprite star = theme != null ? theme.starYellow : null;
-            UIEffects.Sparkles(completionPanel, new Vector2(-380f, 300f), star, 7, 40f, 170f);
-            UIEffects.Sparkles(completionPanel, new Vector2(380f, 300f), star, 7, 40f, 170f);
-            yield return new WaitForSecondsRealtime(.35f);
-            UIEffects.Sparkles(completionPanel, new Vector2(0f, 330f), theme != null ? theme.starSmall : null, 10, 32f, 220f);
         }
 
         /// <summary>Darkens a character colour until it reads well as text on light backgrounds (yellow included).</summary>

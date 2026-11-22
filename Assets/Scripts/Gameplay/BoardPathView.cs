@@ -78,6 +78,13 @@ namespace Memora.Gameplay
                 if (active) activePiece = piece;
             }
         }
+        /// <summary>Marks the pieces of the players who withdrew (faded); everyone else looks as usual.</summary>
+        public void SetWithdrawnPieces(ICollection<string> playerIds)
+        {
+            foreach (BoardPieceUI piece in pieces)
+                if (piece != null) piece.SetWithdrawn(playerIds != null && playerIds.Contains(piece.Player.Id));
+        }
+
         public Vector2 HousePosition(int house)
         {
             if (house < 1 || house > housePoints.Length) throw new ArgumentOutOfRangeException(nameof(house));

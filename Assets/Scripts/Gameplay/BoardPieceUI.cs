@@ -59,6 +59,15 @@ namespace Memora.Gameplay
             inMotion = moving;
         }
 
+        /// <summary>A player who withdrew: the piece stays on its house, faded and greyed, so it reads as "out".</summary>
+        public void SetWithdrawn(bool withdrawn)
+        {
+            IsWithdrawn = withdrawn;
+            portrait.color = withdrawn ? new Color(.7f, .72f, .78f, .45f) : Color.white;
+            if (withdrawn) SetHighlighted(false);
+        }
+        public bool IsWithdrawn { get; private set; }
+
         /// <summary>Shows a small marker above the head. The character sprite itself is never altered.</summary>
         public void SetHighlighted(bool highlighted)
         {

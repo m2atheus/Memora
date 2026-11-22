@@ -51,16 +51,21 @@ namespace Memora.Gameplay
             return new ChallengeComposition(pairCount, empty, special);
         }
 
-        /// <summary>
-        /// Composition of the challenge of a house: the phase decides the reserved slots and whether a special
-        /// card may appear there. <paramref name="pairCount"/> is the running challenge's own pair count. A house
-        /// outside the board (0: a challenge opened without a house) gets no reserved slots.
-        /// </summary>
+        /// <summary>Same as <see cref="ForHouse(int, int, SpecialCardType, GameDifficulty)"/> in the default difficulty.</summary>
         public static ChallengeComposition ForHouse(int house, int pairCount, SpecialCardType special)
+            => ForHouse(house, pairCount, special, ChallengePhases.DefaultDifficulty);
+
+        /// <summary>
+        /// Composition of the challenge of a house: the phase of the house, in the match's difficulty, decides the
+        /// reserved slots and whether a special card may appear there. <paramref name="pairCount"/> is the running
+        /// challenge's own pair count. A house outside the board (0: a challenge opened without a house) gets no
+        /// reserved slots.
+        /// </summary>
+        public static ChallengeComposition ForHouse(int house, int pairCount, SpecialCardType special, GameDifficulty difficulty)
         {
             int index = ChallengePhases.IndexOf(house);
             if (index < 0) return Create(pairCount, 0, special);
-            ChallengePhase phase = ChallengePhases.All[index];
+            ChallengePhase phase = ChallengePhases.Of(difficulty)[index];
             return Create(pairCount, phase.extraSlots, phase.allowSpecialCards ? special : SpecialCardType.None);
         }
 

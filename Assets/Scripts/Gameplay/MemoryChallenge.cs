@@ -21,10 +21,11 @@ namespace Memora.Gameplay
         /// <summary>Pause between the end of the special card's flip and its effect, so its face is seen first.</summary>
         private const float SpecialRevealHold = .35f;
         public const string EmptyCardFeedback = "Nada por aqui! Continue procurando os pares.";
+        [Tooltip("Pares das fases 2 e 3 (duas cartas por associação). Quando o desafio pede mais pares do que este conjunto tem, os pares vêm do banco educativo.")]
         [SerializeField] private CardData[] cardPool;
         [SerializeField] private MemoryCardUI[] cards;
         [SerializeField] private GridLayoutGroup grid;
-        [Tooltip("Cartas educativas da primeira fase (casas 1 a 5): pares de imagens idênticas.")]
+        [Tooltip("Cartas educativas: usadas na primeira fase (casas 1 a 5) e em qualquer desafio maior que o conjunto de cartas acima.")]
         [SerializeField] private EducationalCardBank firstPhaseBank;
         /// <summary>Runtime copies created for the current challenge (educational pairs), destroyed with it.</summary>
         private readonly List<CardData> runtimeCards = new List<CardData>();
@@ -94,6 +95,8 @@ namespace Memora.Gameplay
         public event Action MismatchHidden;
         /// <summary>House the running challenge belongs to (where it was opened).</summary>
         public int House { get; private set; }
+        /// <summary>Difficulty the running challenge was dealt in (saved with it, so a continue never resizes it).</summary>
+        public GameDifficulty Difficulty { get; private set; } = ChallengePhases.DefaultDifficulty;
 
         /// <summary>
         /// Stops input without discarding anything (the turn is about to pass): the grid keeps its state so it can
@@ -156,22 +159,37 @@ namespace Memora.Gameplay
         public void Begin(GameManager owner, int pairCount, int seed, bool solo, SpecialCardType special)
             => Begin(owner, pairCount, seed, solo, special, 0);
 
+        public void Begin(GameManager owner, int pairCount, int seed, bool solo, SpecialCardType special, int house)
+            => Begin(owner, pairCount, seed, solo, special, house, owner != null ? owner.Difficulty : ChallengePhases.DefaultDifficulty);
+
         /// <summary>True when the challenge of this house uses the educational identical pairs (first phase).</summary>
         public bool UsesEducationalCards(int house) => house >= 1 && house <= BoardJourney.FirstPhaseLastHouse && firstPhaseBank != null;
 
+        /// <summary>Distinct complete pairs (two cards per association) of the configured pool.</summary>
+        public int PoolPairCount => cardPool == null ? 0 : CompletePoolPairs().Count;
+
         /// <summary>
-        /// Starts the active player's challenge. Solo only changes the wording, never the rules. Houses 1-5 draw
-        /// identical pairs from the educational bank; every other house keeps the configured card pool. The phase of
-        /// the house decides the extra cards (<see cref="ChallengePhases"/>): houses 1-5 always show 10 cards, 4 pairs
-        /// plus 2 empty cards, or 4 pairs plus 1 empty card and the special card.
+        /// Educational identical pairs for houses 1-5, and for any challenge bigger than the configured pool (e.g.
+        /// 11 pairs in "Difícil", phase 3): the pool is never padded with cards that have no partner.
         /// </summary>
-        public void Begin(GameManager owner, int pairCount, int seed, bool solo, SpecialCardType special, int house)
+        public bool UsesEducationalCards(int house, int pairCount)
+            => firstPhaseBank != null && (UsesEducationalCards(house) || pairCount > PoolPairCount) && firstPhaseBank.CanBuild(pairCount);
+
+        /// <summary>
+        /// Starts the active player's challenge. Solo only changes the wording, never the rules. The difficulty and
+        /// the phase of the house decide the card counts (<see cref="ChallengePhases"/>): <paramref name="pairCount"/>
+        /// pairs plus 2 extra cards (2 empty cards, or 1 empty card and the special card), e.g. 10, 14, 18, 20 or 24
+        /// cards. Houses 1-5 draw identical pairs from the educational bank; other houses keep the configured card
+        /// pool while it has enough different pairs, and use the educational bank otherwise. Pairs are drawn at
+        /// random without repeating one, and every card kind is shuffled over the whole grid.
+        /// </summary>
+        public void Begin(GameManager owner, int pairCount, int seed, bool solo, SpecialCardType special, int house, GameDifficulty difficulty)
         {
             var random = new System.Random(seed);
-            ChallengeComposition composition = ChallengeComposition.ForHouse(house, pairCount, special);
+            ChallengeComposition composition = ChallengeComposition.ForHouse(house, pairCount, special, difficulty);
             List<CardData> deck;
             var created = new List<CardData>();
-            if (UsesEducationalCards(house) && firstPhaseBank.CanBuild(pairCount))
+            if (UsesEducationalCards(house, pairCount))
             {
                 // Different images every challenge; two copies of each, matched by their shared association.
                 deck = firstPhaseBank.BuildDeck(pairCount, random);
@@ -179,14 +197,17 @@ namespace Memora.Gameplay
             }
             else
             {
-                var groups = cardPool.GroupBy(card => card.AssociationId).Select(group => group.ToArray()).ToList();
-                if (pairCount < 1 || pairCount > groups.Count || groups.Any(pair => pair.Length != 2))
+                if (cardPool == null || cardPool.Where(card => card != null).GroupBy(card => card.AssociationId).Any(group => group.Count() != 2))
                     throw new InvalidOperationException("Configure pares completos para o desafio de memória.");
+                List<CardData[]> groups = CompletePoolPairs();
+                if (pairCount < 1 || pairCount > groups.Count)
+                    throw new InvalidOperationException($"O desafio pede {pairCount} pares, mas só há {groups.Count} pares completos configurados. Adicione pares ao conjunto de cartas ou ao banco educativo.");
                 Shuffle(groups, random);
                 deck = groups.Take(pairCount).SelectMany(pair => pair).ToList();
             }
             Shuffle(deck, random);
             var session = new MemorySession(deck, new MatchValidator());
+            Difficulty = difficulty;
             // Every kind is shuffled over the whole grid (the deck itself is shuffled too): extra cards can be
             // anywhere, never always last, and the special card never sits in a fixed slot.
             Install(owner, solo, house, composition, composition.BuildSlots(random), session, created, Array.Empty<int>(), false);
@@ -202,7 +223,9 @@ namespace Memora.Gameplay
         /// </summary>
         public bool TryRestore(GameManager owner, SavedChallenge record, bool solo)
         {
-            if (!ChallengeRecords.IsValid(record)) return false;
+            // The record keeps the difficulty it was dealt in; it must be the match's one (never resized).
+            GameDifficulty difficulty = owner != null ? owner.Difficulty : ChallengePhases.DefaultDifficulty;
+            if (!ChallengeRecords.IsValid(record, difficulty)) return false;
             int total = record.slots.Count;
             var kinds = new MemoryCardKind[total];
             var deck = new List<CardData>();
@@ -243,6 +266,7 @@ namespace Memora.Gameplay
             }
             int empty = kinds.Count(kind => kind == MemoryCardKind.Empty);
             ChallengeComposition composition = ChallengeComposition.Create(record.pairs, empty + (special != SpecialCardType.None ? 1 : 0), special);
+            Difficulty = difficulty;
             Install(owner, solo, record.house, composition, kinds, session, created, usedExtras, specialUsed);
             int left = PairCount - MatchedPairs;
             FeedbackChanged?.Invoke(MatchedPairs == 0 ? "Continue de onde parou! Procure os pares."
@@ -254,7 +278,7 @@ namespace Memora.Gameplay
         public SavedChallenge Capture(string playerId)
         {
             if (Session == null) return null;
-            var record = new SavedChallenge { player = playerId, house = House, pairs = PairCount };
+            var record = new SavedChallenge { player = playerId, house = House, pairs = PairCount, difficulty = GameDifficulties.ToSaved(Difficulty) };
             for (int slot = 0; slot < kindOfSlot.Length; slot++)
             {
                 var saved = new SavedChallengeSlot { kind = kindOfSlot[slot].ToString() };
@@ -372,6 +396,14 @@ namespace Memora.Gameplay
                 // A short "deal": cards pop in one after another, in reading order.
                 cards[i].PlayEntrance(i * DealStagger);
             }
+        }
+
+        /// <summary>Pool associations with exactly two cards (the only ones that can be dealt).</summary>
+        private List<CardData[]> CompletePoolPairs()
+        {
+            if (cardPool == null) return new List<CardData[]>();
+            return cardPool.Where(card => card != null).GroupBy(card => card.AssociationId)
+                .Select(group => group.ToArray()).Where(pair => pair.Length == 2).ToList();
         }
 
         private static void Shuffle<T>(IList<T> list, System.Random random)

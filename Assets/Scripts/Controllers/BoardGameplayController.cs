@@ -23,6 +23,8 @@ namespace Memora.Controllers
         private const float PassTurnBannerSeconds = 1.35f;
         /// <summary>Time to read "Nada por aqui!" before an empty card hands the turn over.</summary>
         private const float EmptyCardReadSeconds = .7f;
+        /// <summary>How long a player's arrival card stays up (it can be closed earlier with "Continuar").</summary>
+        private const float ArrivalCardSeconds = 3.2f;
         /// <summary>Time to read a special card's message before its effect plays out.</summary>
         private const float SpecialMessageSeconds = 1.9f;
         /// <summary>Shorter beat before a shuffle: the cards themselves show what is happening.</summary>
@@ -45,6 +47,9 @@ namespace Memora.Controllers
             ui.PauseRequested += Pause;
             ui.ResumeRequested += Resume;
             ui.ReturnRequested += ReturnToMenu;
+            ui.PlayAgainRequested += PlayAgain;
+            ui.WithdrawRequested += OnWithdrawRequested;
+            ui.WithdrawConfirmed += OnWithdrawConfirmed;
             challenge.Completed += OnChallengeCompleted;
             challenge.FeedbackChanged += ui.SetChallengeFeedback;
             challenge.PairProgress += ui.SetPairProgress;
@@ -60,6 +65,9 @@ namespace Memora.Controllers
             ui.PauseRequested -= Pause;
             ui.ResumeRequested -= Resume;
             ui.ReturnRequested -= ReturnToMenu;
+            ui.PlayAgainRequested -= PlayAgain;
+            ui.WithdrawRequested -= OnWithdrawRequested;
+            ui.WithdrawConfirmed -= OnWithdrawConfirmed;
             challenge.Completed -= OnChallengeCompleted;
             challenge.FeedbackChanged -= ui.SetChallengeFeedback;
             challenge.PairProgress -= ui.SetPairProgress;
@@ -75,6 +83,8 @@ namespace Memora.Controllers
             boardView.SetTheme(ui.Theme);
             challenge.SetTheme(ui.Theme);
             boardView.Initialize(game.Players.Players, game.Journey.Houses);
+            // Pieces of players who withdrew (a continued match) stay faded on their houses.
+            boardView.SetWithdrawnPieces(game.WithdrawnIds);
             PlaceLogicalPieces();
             RefreshTurnVisuals();
             if (game.Journey.IsFinished)
@@ -82,7 +92,7 @@ namespace Memora.Controllers
                 game.StateMachine.TryTransitionTo(GameState.Finished);
                 boardView.SetActivePiece(null);
                 ui.SetRoundStatus(game.Turns.IsSolo ? "Chegou ao fim!" : "Todos chegaram!");
-                ui.ShowCompletion(game.Players.Players);
+                ShowFinalResults();
             }
             else
             {
@@ -129,8 +139,10 @@ namespace Memora.Controllers
                 // A record that can no longer be rebuilt (e.g. a card removed from the game) gives way to a new deal.
                 if (resume) game.ClearChallengeState(player.Id);
                 // The player's own special card (if still unused) hides among the pairs; it is consumed only when
-                // revealed. Houses 1-5 use the educational identical pairs; the house decides, not the player.
-                challenge.Begin(game, game.Turns.ChallengePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo, game.PendingSpecialCard, game.Turns.ChallengeHouse);
+                // revealed. The match's difficulty and the player's own house decide the card count (never a phase
+                // shared by the team); houses 1-5 use the educational identical pairs.
+                challenge.Begin(game, game.Turns.ChallengePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo, game.PendingSpecialCard,
+                    game.Turns.ChallengeHouse, game.Difficulty);
             }
             ui.SetBoardHint(game.Turns.IsSolo ? (restored ? "Continue o seu desafio!" : "Seu desafio está pronto!")
                 : restored ? $"{player.DisplayName}, continue de onde parou! Acertou, continua jogando."
@@ -172,19 +184,42 @@ namespace Memora.Controllers
             StartCoroutine(PassTurnAfterAttempt(false));
         }
 
-        /// <summary>An empty card ends the attempt: the turn passes when someone else can play (solo keeps trying).</summary>
+        /// <summary>
+        /// An empty card ends the attempt at once, like a wrong pair but with a single card: no pair, no movement, and
+        /// the turn passes to the next player who has not arrived. The end of the turn is committed in this same call
+        /// (as special cards do): input stops, the challenge is stored with the empty card used and the pairs found,
+        /// the turn passes and the match is saved. Only the presentation comes afterwards, so pausing and leaving while
+        /// "Nada por aqui!" is shown can neither give the turn back nor make the card act again. With nobody to pass
+        /// the turn to (solo, or everyone else arrived) the player just reads the message and keeps trying.
+        /// </summary>
         private void OnEmptyRevealed(int slot)
         {
-            if (transitioning || session == null || challengeOwner == null || !session.Game.Turns.CanPassTurn) return;
-            PlayerData next = session.Game.Players.Players[session.Game.Turns.NextUnfinished(session.Game.Turns.ActiveIndex)];
-            ui.SetChallengeFeedback($"Nada por aqui! Agora é a vez de {next.DisplayName}.");
+            if (transitioning || session == null || challengeOwner == null) return;
+            GameManager game = session.Game;
+            if (!game.IsPlaying || !game.Turns.CanPassTurn) return;
+            transitioning = true;
+            challenge.Suspend();
+            PlayerData owner = challengeOwner;
+            StoreActiveChallenge();
+            challengeOwner = null;
+            if (!game.TryEndTurn())
+            {
+                // Should not happen (the challenge is open and someone else can play): keep playing as before.
+                challengeOwner = owner;
+                transitioning = false;
+                challenge.ResumeAfterSpecial();
+                return;
+            }
+            if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+            ui.SetChallengeFeedback($"Nada por aqui! Agora é a vez de {game.Turns.ActivePlayer.DisplayName}.");
             StartCoroutine(PassTurnAfterAttempt(true));
         }
 
         /// <summary>
         /// Ends the active turn without any advance. Input stops at once; the challenge is stored exactly as it is
         /// (a single waiting card is turned back first) and the next player's own challenge opens after a short
-        /// "Quase! Agora é a vez de ..." banner with their character.
+        /// "Quase! Agora é a vez de ..." banner with their character. For an empty card the turn was already
+        /// committed and saved by <see cref="OnEmptyRevealed"/>; only the presentation remains.
         /// </summary>
         private IEnumerator PassTurnAfterAttempt(bool emptyCard)
         {
@@ -193,16 +228,20 @@ namespace Memora.Controllers
             GameManager game = session.Game;
             if (emptyCard)
             {
-                // Let the empty card finish flipping and be read; a normal card waiting for its pair goes face down.
+                // Let the empty card finish flipping and be read; a normal card waiting for its pair goes face down
+                // before the grid is put away (the stored record never keeps a card waiting for its partner).
                 while (challenge.IsResolving) yield return null;
                 yield return WaitWhilePlaying(EmptyCardReadSeconds);
                 if (challenge.CancelPendingSelection())
                     while (challenge.IsResolving) yield return null;
             }
-            StoreActiveChallenge();
-            challengeOwner = null;
-            if (!game.TryEndTurn()) { transitioning = false; yield break; }
-            if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+            else
+            {
+                StoreActiveChallenge();
+                challengeOwner = null;
+                if (!game.TryEndTurn()) { transitioning = false; yield break; }
+                if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+            }
             PlayerData next = game.Turns.ActivePlayer;
             ui.HideChallenge();
             RefreshTurnVisuals();
@@ -312,10 +351,11 @@ namespace Memora.Controllers
                     ui.SetRoundStatus(solo ? "Chegou ao fim!" : "Todos chegaram!");
                     ui.SetBoardHint(solo ? "Você chegou à casa 15!" : "A equipe inteira chegou à casa 15!");
                     yield return WaitWhilePlayingOrFinished(.8f);
-                    ui.ShowCompletion(game.Players.Players);
+                    ShowFinalResults();
                     yield break;
                 }
-                yield return ShowTurnTransition(mover, true);
+                // Someone is still on the way: this player's placement is celebrated, then the match goes on.
+                yield return ShowArrival(mover, outcome.PlayerIndex);
                 yield return OpenNextRound(NextRoundDelay);
                 yield break;
             }
@@ -362,13 +402,50 @@ namespace Memora.Controllers
                 transitioning = false;
                 ui.SetRoundStatus(game.Turns.IsSolo ? "Chegou ao fim!" : "Todos chegaram!");
                 ui.SetBoardHint(game.Turns.IsSolo ? "Você chegou à casa 15!" : "A equipe inteira chegou à casa 15!");
-                // A short beat so the arrival hop and its sparkles are seen before the celebration panel.
+                // A short beat so the arrival hop and its sparkles are seen before the celebration panel. Only now
+                // (everyone arrived, or the solo player arrived) the match ends, with the final ranking.
                 yield return WaitWhilePlayingOrFinished(.8f);
-                ui.ShowCompletion(game.Players.Players);
+                ShowFinalResults();
                 yield break;
             }
-            yield return ShowTurnTransition(mover, game.Journey.IsPlayerFinished(moverIndex));
+            // An arrival with others still on the way: the player's placement, then the next player who has not
+            // arrived goes on (arrived players never get a turn again).
+            if (game.Journey.IsPlayerFinished(moverIndex)) yield return ShowArrival(mover, moverIndex);
+            else yield return ShowTurnTransition(mover, false);
             yield return OpenNextRound(NextRoundDelay);
+        }
+
+        /// <summary>
+        /// Individual arrival card ("Parabéns, Maria! Você chegou em 1º lugar!"), shown while the others go on. The
+        /// placement, the turn change and the save were already committed; this only celebrates. It closes after a
+        /// few seconds (frozen while paused) or earlier with "Continuar".
+        /// </summary>
+        private IEnumerator ShowArrival(PlayerData mover, int moverIndex)
+        {
+            GameManager game = session.Game;
+            PlayerData next = game.Turns.ActivePlayer;
+            int placement = game.Journey.PlacementOf(moverIndex);
+            RefreshTurnVisuals();
+            ui.SetRoundStatus($"{mover.DisplayName}: {GameplayUI.PlacementText(placement)}!");
+            ui.SetBoardHint($"{mover.DisplayName} chegou à casa 15! Agora é a vez de {next.DisplayName}.");
+            ui.ShowArrival(mover, placement, game.Journey.UnfinishedCount, next);
+            float elapsed = 0f;
+            while (elapsed < ArrivalCardSeconds && (ui.ArrivalVisible || ui.TurnBannerVisible))
+            {
+                if (game.IsPlaying) elapsed += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            while (!game.IsPlaying) yield return null;
+            ui.HideArrival();
+            // A short breath so the card is gone before the next challenge opens.
+            yield return WaitWhilePlaying(.2f);
+        }
+
+        /// <summary>"Jogar novamente" on the final panel: a new match is prepared (the finished one stays as it is).</summary>
+        public void PlayAgain()
+        {
+            if (session == null || session.Loader.IsLoading) return;
+            if (!session.TryBeginNewGame(true, out string error)) ShowError(error);
         }
         /// <summary>
         /// After a completed challenge: the same player goes on at the new house (success keeps the turn), unless
@@ -436,7 +513,111 @@ namespace Memora.Controllers
         }
         public void Pause()
         {
-            if (session != null && session.Game.TryPause()) ui.ShowPaused(true);
+            if (session == null || !session.Game.TryPause()) return;
+            GameManager game = session.Game;
+            // The card takes the colour of the piece whose turn it is right now.
+            ui.SetPausePlayer(game.Journey.IsFinished ? null : game.Turns.ActivePlayer);
+            ui.SetWithdrawAvailable(CanWithdrawNow());
+            ui.ShowPaused(true);
+        }
+
+        // ---------- "Desistir" ----------
+
+        /// <summary>
+        /// The active player may withdraw now: the match is paused (the choice is made in the pause menu), the player is
+        /// still in the race, no solved challenge is waiting for its advance and no piece is walking (a move can never be
+        /// cut in half). Any other transition of the turn (banners, a special card's message, the next deal) is simply
+        /// stopped.
+        /// </summary>
+        private bool CanWithdrawNow()
+            => session != null && session.Game.StateMachine.CurrentState == GameState.Paused && session.Game.CanWithdrawActivePlayer
+                && !boardView.IsMoving && !ui.CompletionVisible;
+
+        private void OnWithdrawRequested()
+        {
+            if (!CanWithdrawNow()) { ui.SetWithdrawAvailable(false); return; }
+            GameManager game = session.Game;
+            PlayerData player = game.Turns.ActivePlayer;
+            ui.ShowWithdrawConfirm(player, WithdrawConsequence(game, player));
+        }
+
+        /// <summary>What the confirmation tells: who goes on, or who wins as the last player left.</summary>
+        private static string WithdrawConsequence(GameManager game, PlayerData player)
+        {
+            if (game.Turns.IsSolo) return "A partida será encerrada.";
+            int racing = game.Journey.RaceCount;
+            if (racing == 2)
+            {
+                PlayerData other = null;
+                for (int i = 0; i < game.Players.Players.Count; i++)
+                    if (game.Journey.IsInRace(i) && game.Players.Players[i].Id != player.Id) other = game.Players.Players[i];
+                if (other == null) return "A partida será encerrada.";
+                return game.Ranking.Count == 0
+                    ? $"<b>{other.DisplayName}</b> vence a partida como último jogador restante!"
+                    : $"<b>{other.DisplayName}</b> fica em {GameplayUI.PlacementText(game.Ranking.Count + 1)} e a partida termina.";
+            }
+            if (racing <= 1) return "A partida termina e a classificação final é mostrada.";
+            return $"<b>{player.DisplayName}</b> sai da partida e os outros {racing - 1} jogadores continuam.";
+        }
+
+        /// <summary>
+        /// Confirmed: the withdrawal is committed first (rules + save), and only then whatever the turn was doing is
+        /// stopped, in the same frame, so nothing of the turn being left can run afterwards. The match goes on with the
+        /// next player still in the race, or ends with the final results.
+        /// </summary>
+        private void OnWithdrawConfirmed()
+        {
+            ui.HideWithdrawConfirm();
+            if (!CanWithdrawNow()) { ui.SetWithdrawAvailable(false); return; }
+            GameManager game = session.Game;
+            PlayerData quitter = game.Turns.ActivePlayer;
+            if (!game.TryWithdrawActivePlayer(out WithdrawalOutcome outcome)) { ui.SetWithdrawAvailable(false); return; }
+            StopAllCoroutines();
+            challenge.Abort();
+            challengeOwner = null;
+            transitioning = true;
+            ui.HideChallenge();
+            ui.HideTurnBanner();
+            ui.HideArrival();
+            ui.ShowPaused(false);
+            // Visual and logical positions agree again (an effect may have been committed before its animation).
+            for (int i = 0; i < game.Players.Players.Count; i++)
+                boardView.SetPieceHouse(game.Players.Players[i].Id, game.Journey.HouseOf(i), false);
+            PlaceLogicalPieces();
+            boardView.SetWithdrawnPieces(game.WithdrawnIds);
+            if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
+            StartCoroutine(ResolveWithdrawal(quitter, outcome));
+        }
+
+        private IEnumerator ResolveWithdrawal(PlayerData quitter, WithdrawalOutcome outcome)
+        {
+            GameManager game = session.Game;
+            RefreshTurnVisuals();
+            if (outcome.EndsMatch)
+            {
+                transitioning = false;
+                PlayerData last = game.LastStandingPlayer;
+                ui.SetRoundStatus(last != null ? "Último na partida!" : "Partida encerrada");
+                ui.SetBoardHint(last != null ? $"{quitter.DisplayName} desistiu. {last.DisplayName} é o último jogador na partida!"
+                    : $"{quitter.DisplayName} desistiu da partida.");
+                yield return WaitWhilePlayingOrFinished(.7f);
+                ShowFinalResults();
+                yield break;
+            }
+            PlayerData next = game.Turns.ActivePlayer;
+            ui.SetRoundStatus("Sua vez está chegando!");
+            ui.SetBoardHint($"{quitter.DisplayName} desistiu. Agora é a vez de {next.DisplayName}!");
+            ui.ShowTurnBanner($"{quitter.DisplayName} desistiu da partida", $"Agora é a vez de {next.DisplayName}!", next);
+            yield return WaitWhilePlaying(TurnBannerSeconds);
+            ui.HideTurnBanner();
+            yield return OpenNextRound(NextRoundDelay);
+        }
+
+        /// <summary>Final panel: placements in arrival order (the last standing included), then who withdrew.</summary>
+        private void ShowFinalResults()
+        {
+            GameManager game = session.Game;
+            ui.ShowCompletion(game.Ranking, game.WithdrawnPlayers, game.LastStandingPlayer);
         }
         public void Resume()
         {

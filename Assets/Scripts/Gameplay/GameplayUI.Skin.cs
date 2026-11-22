@@ -68,6 +68,8 @@ namespace Memora.Gameplay
             BuildChallenge(content);
             BuildPause(content);
             BuildCompletion(content);
+            BuildArrival(content);
+            BuildWithdrawConfirm(content);
         }
 
         private void BuildAmbience(RectTransform canvas, RectTransform content)
@@ -306,7 +308,7 @@ namespace Memora.Gameplay
         }
 
         /// <summary>
-        /// Sizes the challenge panel around its card grid (ChallengePanelLayout): 1320-1540 wide and 700-840 tall,
+        /// Sizes the challenge panel around its card grid (ChallengePanelLayout): 1320-1600 wide and 700-840 tall,
         /// always under the HUD row and inside the content. Header and feedback keep fixed distances from the
         /// panel edges; the grid gets everything in between.
         /// </summary>
@@ -336,70 +338,113 @@ namespace Memora.Gameplay
         /// Pause card in the same language as the main menu: white rim, blue title band with an integrated pause icon,
         /// light body, a discreet "whose turn" chip, a primary green "Continuar" and a secondary silver button.
         /// </summary>
+        /// <summary>
+        /// Pause card: the frame (outline and title band) takes the colour of the piece whose turn it is when the menu
+        /// opens (<see cref="SetPausePlayer"/>); the light body, the "Pausa" title and the buttons stay as they were.
+        /// Buttons, top to bottom: "Continuar" (primary), "Salvar e voltar ao menu" (secondary) and "Desistir" (a
+        /// smaller, soft coral pill: clearly an exit, never louder than "Continuar"). The card height follows its
+        /// content, so the three buttons keep even gaps.
+        /// </summary>
         private void BuildPause(RectTransform content)
         {
             if (pauseOverlay.TryGetComponent(out Image dim)) dim.color = Pick(t => t.pauseDim, new Color32(16, 43, 73, 150));
             var panel = (RectTransform)pauseOverlay.transform.Find("Panel");
-            UISkin.HeaderCard(panel, rounded, PauseCardSize, PauseHeader, CardHeader, Pick(t => t.skyBody, new Color32(251, 249, 244, 255)),
+            Sprite green = theme != null ? theme.menuGreen != null ? theme.menuGreen : theme.buttonGreen : null;
+            Sprite silver = theme != null ? theme.menuSilver != null ? theme.menuSilver : theme.buttonSilver : null;
+            float resumeHeight = PillHeight(green, 400f), saveHeight = PillHeight(silver, 380f), quitHeight = PillHeight(silver, QuitButtonWidth);
+            const float pad = 26f, feedbackHeight = 84f, chipHeight = 52f, gap = 16f, bottom = 32f;
+            var size = new Vector2(PauseCardSize.x, PauseHeader + pad + feedbackHeight + 8f + chipHeight + 22f
+                + resumeHeight + gap + saveHeight + gap + quitHeight + bottom);
+            UISkin.HeaderCard(panel, rounded, size, PauseHeader, CardHeader, Pick(t => t.skyBody, new Color32(251, 249, 244, 255)),
                 Pick(t => t.skyRim, new Color32(236, 244, 255, 255)));
+            Transform frame = panel.Find("Frame");
+            if (frame != null) pauseFrame = frame.GetComponent<Image>();
             pauseModal = Modal(pauseOverlay, panel, content, Vector2.zero);
-            float header = UISkin.HeaderCenter(PauseCardSize, PauseHeader);
+            float header = UISkin.HeaderCenter(size, PauseHeader);
 
             Image icon = Picture("PauseIcon", panel, ProceduralSprites.Circle, new Vector2(-112f, header + 2f), new Vector2(54f, 54f));
             icon.color = Color.white;
+            pauseIconBars = new Image[2];
             for (int i = 0; i < 2; i++)
-                Panel("Bar" + i, icon.rectTransform, new Vector2(-7f + i * 14f, 0f), new Vector2(9f, 24f), CardHeader).pixelsPerUnitMultiplier = 8f;
-            TMP_Text title = FindLabel(panel, "PauseTitle");
-            if (title != null)
             {
-                title.text = "Pausa";
-                Place(title.rectTransform, panel, new Vector2(30f, header + 2f), new Vector2(240f, 72f));
-                Style(title, titleFont, 54f, Color.white, TextAlignmentOptions.Center);
-                Outline(title, CardHeaderDeep, .2f);
+                pauseIconBars[i] = Panel("Bar" + i, icon.rectTransform, new Vector2(-7f + i * 14f, 0f), new Vector2(9f, 24f), CardHeader);
+                pauseIconBars[i].pixelsPerUnitMultiplier = 8f;
+            }
+            pauseTitle = FindLabel(panel, "PauseTitle");
+            if (pauseTitle != null)
+            {
+                pauseTitle.text = "Pausa";
+                Place(pauseTitle.rectTransform, panel, new Vector2(30f, header + 2f), new Vector2(240f, 72f));
+                Style(pauseTitle, titleFont, 54f, Color.white, TextAlignmentOptions.Center);
+                Outline(pauseTitle, CardHeaderDeep, .2f);
             }
 
-            Place(pauseFeedback.rectTransform, panel, new Vector2(0f, 110f), new Vector2(580f, 84f));
+            // Stacked from the top of the body: message, whose-turn chip, then the three buttons.
+            float y = size.y * .5f - PauseHeader - pad;
+            Place(pauseFeedback.rectTransform, panel, new Vector2(0f, y - feedbackHeight * .5f), new Vector2(580f, feedbackHeight));
             Style(pauseFeedback, bodyFont, 27f, Ink, TextAlignmentOptions.Center);
-            Image chip = Panel("ContextChip", panel, new Vector2(0f, 46f), new Vector2(460f, 52f), Pick(t => t.skyChip, new Color32(222, 234, 251, 255)));
-            pausePortrait = Picture("Portrait", chip.rectTransform, null, new Vector2(-196f, 4f), new Vector2(38f, 52f));
-            pauseStatusLabel = Label("PauseStatus", chip.rectTransform, new Vector2(18f, 0f), new Vector2(390f, 44f), 23f, bodyFont, Ink, TextAlignmentOptions.Center);
+            y -= feedbackHeight + 8f;
+            pauseChip = Panel("ContextChip", panel, new Vector2(0f, y - chipHeight * .5f), new Vector2(460f, chipHeight), Pick(t => t.skyChip, new Color32(222, 234, 251, 255)));
+            pausePortrait = Picture("Portrait", pauseChip.rectTransform, null, new Vector2(-196f, 4f), new Vector2(38f, 52f));
+            pauseStatusLabel = Label("PauseStatus", pauseChip.rectTransform, new Vector2(18f, 0f), new Vector2(390f, 44f), 23f, bodyFont, Ink, TextAlignmentOptions.Center);
             pauseStatusLabel.richText = true;
+            y -= chipHeight + 22f;
 
-            Sprite green = theme != null ? theme.menuGreen != null ? theme.menuGreen : theme.buttonGreen : null;
-            Sprite silver = theme != null ? theme.menuSilver != null ? theme.menuSilver : theme.buttonSilver : null;
-            UISkin.PillButton(resumeButton, green, panel, new Vector2(0f, -64f), 400f, "Continuar", titleFont, 44f, Color.white, Pick(t => t.greenOutline, new Color32(25, 110, 30, 255)));
-            UISkin.PillButton(saveExitButton, silver, panel, new Vector2(0f, -184f), 380f, "Salvar e voltar ao menu", titleFont, 25f, Ink, null);
+            // The new button is a copy of "Salvar e voltar" (same pill and feedback), restyled; its own listener.
+            withdrawButton = Instantiate(saveExitButton, panel);
+            withdrawButton.name = "WithdrawButton";
+            withdrawButton.onClick.AddListener(() => WithdrawRequested?.Invoke());
+            UISkin.PillButton(resumeButton, green, panel, new Vector2(0f, y - resumeHeight * .5f), 400f, "Continuar", titleFont, 44f, Color.white, Pick(t => t.greenOutline, new Color32(25, 110, 30, 255)));
+            y -= resumeHeight + gap;
+            UISkin.PillButton(saveExitButton, silver, panel, new Vector2(0f, y - saveHeight * .5f), 380f, "Salvar e voltar ao menu", titleFont, 25f, Ink, null);
+            y -= saveHeight + gap;
+            UISkin.PillButton(withdrawButton, silver, panel, new Vector2(0f, y - quitHeight * .5f), QuitButtonWidth, "Desistir", titleFont, 28f, QuitInk, null);
+            withdrawButton.GetComponent<Image>().color = QuitTint;
         }
 
-        private void BuildCompletion(RectTransform content)
+        private const float QuitButtonWidth = 290f;
+        /// <summary>Soft coral: reads as "leave", stays friendly (a tint over the silver pill).</summary>
+        private static readonly Color QuitTint = new Color32(255, 205, 196, 255);
+        private static readonly Color QuitInk = new Color32(168, 58, 48, 255);
+        private Image pauseFrame, pauseChip;
+        private Image[] pauseIconBars;
+        private TMP_Text pauseTitle;
+        private Button withdrawButton;
+
+        /// <summary>Height a pill button gets at <paramref name="width"/> (it keeps the sprite's proportions).</summary>
+        private static float PillHeight(Sprite sprite, float width) => width / (sprite != null ? sprite.rect.width / sprite.rect.height : 4f);
+
+        /// <summary>
+        /// Colours the pause card after the piece of the player whose turn it is: the frame and title band in the
+        /// piece colour (very light colours such as yellow are deepened a little so the white title stays readable),
+        /// the title outline and the pause glyph in a darker tone of it, the whose-turn chip in a pale tint. Null
+        /// (no player) restores the default blue.
+        /// </summary>
+        public void SetPausePlayer(PlayerData player)
         {
-            completionPanel = PreparePanel(completionOverlay, new Vector2(1100f, 810f), out Image frame);
-            frame.color = Gold;
-            completionModal = Modal(completionOverlay, completionPanel, content, Vector2.zero);
-            if (theme != null && theme.rays != null)
-            {
-                Image rays = Picture("Rays", completionPanel, theme.rays, new Vector2(0f, 352f), new Vector2(150f, 92f));
-                rays.transform.SetSiblingIndex(1);
-            }
-            if (completionTitle != null)
-            {
-                Style(completionTitle, titleFont, 54f, Ink, TextAlignmentOptions.Center);
-                completionTitle.rectTransform.anchoredPosition = new Vector2(0f, 284f);
-            }
-            if (completionMessage != null)
-            {
-                Style(completionMessage, bodyFont, 27f, Ink, TextAlignmentOptions.Center);
-                completionMessage.rectTransform.anchoredPosition = new Vector2(0f, 210f);
-            }
-            foreach (Image portrait in completionPortraits)
-            {
-                var row = (RectTransform)portrait.transform.parent;
-                Image chip = Panel("Chip", row, Vector2.zero, row.sizeDelta - new Vector2(10f, 6f), Pick(t => t.softBlue, new Color(.9f, .95f, 1f)));
-                chip.transform.SetAsFirstSibling();
-            }
-            foreach (TMP_Text name in completionNames) Style(name, titleFont, 28f, Ink, TextAlignmentOptions.MidlineLeft);
-            Sprite green = theme != null ? theme.menuGreen != null ? theme.menuGreen : theme.buttonGreen : null;
-            UISkin.PillButton(finishExitButton, green, completionPanel, new Vector2(0f, -318f), 420f, "Voltar ao menu", titleFont, 42f, Color.white, Pick(t => t.greenOutline, new Color32(25, 110, 30, 255)));
+            Color band = player != null ? FrameTone(player.Color) : CardHeader;
+            Color deep = player != null ? Color.Lerp(band, Color.black, .5f) : CardHeaderDeep;
+            if (pauseFrame != null) pauseFrame.color = band;
+            if (pauseIconBars != null) foreach (Image bar in pauseIconBars) bar.color = band;
+            if (pauseTitle != null) Outline(pauseTitle, deep, .22f);
+            if (pauseChip != null) pauseChip.color = player != null ? Color.Lerp(player.Color, Color.white, .84f) : Pick(t => t.skyChip, new Color32(222, 234, 251, 255));
+        }
+
+        /// <summary>Current colour of the pause card's frame (for checks and previews).</summary>
+        public Color PauseFrameColor => pauseFrame != null ? pauseFrame.color : Color.clear;
+        /// <summary>Frame colour used for a piece colour (light colours slightly deepened).</summary>
+        public static Color PauseFrameTone(Color color) => FrameTone(color);
+
+        private static Color FrameTone(Color color)
+        {
+            float luminance = .2126f * color.r + .7152f * color.g + .0722f * color.b;
+            return luminance > .6f ? Color.Lerp(color, Color.black, .16f) : color;
+        }
+
+        /// <summary>"Desistir" is enabled only when the active player can leave right now (e.g. not while a piece walks).</summary>
+        public void SetWithdrawAvailable(bool available)
+        {
+            if (withdrawButton != null) withdrawButton.interactable = available;
         }
 
         /// <summary>Turn panel with the HUD's look: player-coloured frame, warm body, portrait and two lines.</summary>
@@ -426,19 +471,6 @@ namespace Memora.Gameplay
             turnBannerMessage = Label("TurnMessage", rect, new Vector2(60f, -32f), new Vector2(600f, 52f), 29f, bodyFont, Ink, TextAlignmentOptions.Center);
         }
 
-        /// <summary>Centres the team rows between the message and the button; an odd last row is centred too.</summary>
-        private void LayoutCompletionRows(int count)
-        {
-            int rows = (count + 1) / 2;
-            float top = -20f + (rows - 1) * 115f * .5f;
-            for (int i = 0; i < completionPortraits.Length && i < count; i++)
-            {
-                var row = (RectTransform)completionPortraits[i].transform.parent;
-                bool alone = i == count - 1 && count % 2 == 1;
-                row.anchoredPosition = new Vector2(alone ? 0f : i % 2 == 0 ? -250f : 250f, top - i / 2 * 115f);
-            }
-        }
-
         private void RefreshTeam(GameManager game)
         {
             if (teamPortraits == null) return;
@@ -452,9 +484,11 @@ namespace Memora.Gameplay
                 portrait.gameObject.SetActive(i < players.Count);
                 if (i >= players.Count) continue;
                 bool arrived = game.Journey.IsPlayerFinished(i);
-                bool active = i == game.Turns.ActiveIndex && !game.Journey.IsFinished;
+                bool withdrew = game.Journey.IsWithdrawn(i);
+                bool active = i == game.Turns.ActiveIndex && !game.Journey.IsFinished && !withdrew;
                 portrait.sprite = catalog.GetSprite(players[i].CharacterId);
-                portrait.color = arrived || active ? Color.white : new Color(1f, 1f, 1f, .55f);
+                // A player who withdrew stays in the team strip, clearly faded and without a star.
+                portrait.color = withdrew ? new Color(.62f, .66f, .72f, .4f) : arrived || active ? Color.white : new Color(1f, 1f, 1f, .55f);
                 portrait.rectTransform.anchoredPosition = new Vector2(start + i * spacing, active ? 2f : -4f);
                 portrait.rectTransform.localScale = Vector3.one * (active ? 1.15f : 1f);
                 if (active) portrait.transform.SetAsLastSibling();

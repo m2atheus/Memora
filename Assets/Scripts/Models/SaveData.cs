@@ -1,19 +1,24 @@
 using System;
 using System.Collections.Generic;
+using Memora.Gameplay;
 using UnityEngine;
 
 namespace Memora.Models
 {
     /// <summary>
     /// Compatible checkpoints: legacy level starts and board turn starts, never revealed cards.
-    /// Version 4 stores each player's own special cards (player, house, effect, state); version 3 had one shared
-    /// list for the whole team; version 2 stores each player's own house; version 1 (shared house) is migrated on
-    /// load. Older saves are converted, never discarded.
+    /// Version 5 stores the match's difficulty (and each unfinished challenge names the difficulty it was dealt in);
+    /// version 4 stores each player's own special cards (player, house, effect, state) and unfinished challenges;
+    /// version 3 had one shared list for the whole team; version 2 stores each player's own house; version 1
+    /// (shared house) is migrated on load. Older saves are converted, never discarded: a save without a difficulty
+    /// continues in <see cref="GameDifficulty.Classic"/>, the card counts it was played with.
     /// </summary>
     [Serializable]
     public sealed class SaveData
     {
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
+        /// <summary>Individual special cards and unfinished challenges, no difficulty yet.</summary>
+        public const int IndividualSpecialCardsVersion = 4;
         /// <summary>One special-card list shared by every player (replaced by an individual draw on continue).</summary>
         public const int SharedSpecialCardsVersion = 3;
         /// <summary>Individual houses without special cards.</summary>
@@ -42,9 +47,46 @@ namespace Memora.Models
         /// when their turn comes back. Absent in older files: those players simply get a new challenge.
         /// </summary>
         public List<SavedChallenge> challenges = new List<SavedChallenge>();
+        /// <summary>
+        /// Difficulty of the match by name ("Easy", "Medium", "Hard" or "Classic"). Absent before version 5: those
+        /// saves are migrated to "Classic" so their challenges keep the card counts they were dealt with.
+        /// </summary>
+        public string difficulty;
+        /// <summary>
+        /// Board: ids of the players who reached the arrival, in arrival order (1st place first). Optional: absent in
+        /// older files, where the arrived players are ranked in roster order when the match continues.
+        /// </summary>
+        public List<string> arrivalOrder = new List<string>();
+        /// <summary>Board: ids of the players who withdrew ("Desistir"), in withdrawal order. Absent in older files.</summary>
+        public List<string> withdrawnPlayers = new List<string>();
+        /// <summary>
+        /// Board: id of the player classified because everyone else in the race withdrew (the last entry of
+        /// <see cref="arrivalOrder"/>, not necessarily on the arrival). Empty when nobody was.
+        /// </summary>
+        public string lastStanding;
+
+        /// <summary>Out of the race: on the arrival, withdrawn, or classified as the last standing.</summary>
+        public bool IsOutOfRace(SavedPlayerData player)
+            => player != null && (player.house == ArrivalHouse || (withdrawnPlayers != null && withdrawnPlayers.Contains(player.id))
+                || (!string.IsNullOrEmpty(lastStanding) && lastStanding == player.id));
 
         public bool IsBoard => checkpoint == "board-round" || checkpoint == "board-finished";
         public static bool IsSupportedVersion(int value) => value >= LegacyVersion && value <= CurrentVersion;
+
+        /// <summary>
+        /// The match's difficulty. Saves older than version 5 have none and use <see cref="GameDifficulty.Classic"/>;
+        /// a current save with a missing or unknown name returns false (it is reported as invalid, never guessed).
+        /// </summary>
+        public bool TryGetDifficulty(out GameDifficulty value)
+        {
+            if (version < CurrentVersion && string.IsNullOrEmpty(difficulty)) { value = GameDifficulty.Classic; return true; }
+            return GameDifficulties.TryParse(difficulty, out value);
+        }
+
+        /// <summary>The match's difficulty, <see cref="ChallengePhases.DefaultDifficulty"/> for an invalid value.</summary>
+        public GameDifficulty Difficulty => TryGetDifficulty(out GameDifficulty value) ? value : ChallengePhases.DefaultDifficulty;
+
+        public void SetDifficulty(GameDifficulty value) => difficulty = GameDifficulties.ToSaved(value);
 
         public static SaveData CreateLevelStart(string levelId, int completedLevels, int score, IReadOnlyList<PlayerData> roster)
         {
@@ -54,7 +96,8 @@ namespace Memora.Models
                 checkpoint = "level-start",
                 currentLevelId = levelId,
                 completedLevels = completedLevels,
-                cooperativeScore = score
+                cooperativeScore = score,
+                difficulty = GameDifficulties.ToSaved(ChallengePhases.DefaultDifficulty)
             };
             foreach (PlayerData player in roster)
                 data.players.Add(new SavedPlayerData(player));
@@ -85,7 +128,8 @@ namespace Memora.Models
             foreach (SavedPlayerData player in players)
             {
                 steps += player.house - 1;
-                finished &= player.house == ArrivalHouse;
+                // Over when nobody is left in the race (arrived, withdrew or classified as the last standing).
+                finished &= IsOutOfRace(player);
             }
             checkpoint = finished ? "board-finished" : "board-round";
             boardCompletedChallenges = steps;
@@ -93,7 +137,10 @@ namespace Memora.Models
         }
 
         /// <summary>
-        /// Converts a validated version 1-3 save in memory; the file is only rewritten by the next normal save.
+        /// Converts a validated version 1-4 save in memory; the file is only rewritten by the next normal save.
+        /// Versions 1-4 have no difficulty: they continue in <see cref="GameDifficulty.Classic"/> (the card counts
+        /// they were played with), never in a newer table that would resize their challenges. Version 4 keeps its
+        /// individual special cards and its unfinished challenges exactly as saved (each one is stamped "Classic").
         /// Version 1: all players moved together, so each one starts at the shared house. Versions 1-3: no individual
         /// special cards yet (version 3 had a single shared list, which cannot be split fairly between players), so
         /// the distribution is marked as missing: it is drawn once per player when the match continues, with each
@@ -107,6 +154,15 @@ namespace Memora.Models
                 int shared = Math.Min(levelProgress + 1, ArrivalHouse);
                 foreach (SavedPlayerData player in players) player.house = shared;
                 RefreshBoardSummary();
+            }
+            SetDifficulty(GameDifficulty.Classic);
+            if (version >= IndividualSpecialCardsVersion)
+            {
+                if (challenges == null) challenges = new List<SavedChallenge>();
+                foreach (SavedChallenge challenge in challenges)
+                    if (challenge != null && string.IsNullOrEmpty(challenge.difficulty)) challenge.difficulty = difficulty;
+                version = CurrentVersion;
+                return;
             }
             version = CurrentVersion;
             specialCardsPlanned = false;
@@ -127,6 +183,12 @@ namespace Memora.Models
         /// <summary>House where the challenge was opened (it keeps its pairs even if a card moved the piece).</summary>
         public int house;
         public int pairs;
+        /// <summary>
+        /// Difficulty the challenge was dealt in ("Easy", "Medium", "Hard", "Classic"). Empty in version-4 files:
+        /// such a record belongs to the match's difficulty. It must match the match's difficulty, so a continue never
+        /// resizes a challenge that already started.
+        /// </summary>
+        public string difficulty;
         public List<SavedChallengeSlot> slots = new List<SavedChallengeSlot>();
     }
 

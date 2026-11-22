@@ -6,7 +6,8 @@ namespace Memora.Gameplay
     /// Geometry of the gameplay screen in the 1760x960 content space (the CanvasScaler + MenuLayoutFitter map every
     /// 16:9 resolution - 1280x720, 1600x900, 1920x1080 - onto this same space, and shrink it uniformly on other
     /// aspect ratios, so nothing here can be cut off). Pure math: the HUD row, and a challenge panel sized around
-    /// its card grid, between 75% and 88% of the content, always below the HUD and inside the content.
+    /// its card grid, between 75% and 91% of the content width (the widest only for the 24-card grids of "Difícil",
+    /// so their cards stay at 90% or more of the authored size), always below the HUD and inside the content.
     /// </summary>
     public readonly struct ChallengePanelLayout
     {
@@ -22,9 +23,13 @@ namespace Memora.Gameplay
         /// <summary>Preferred resting position of a short panel (slightly below centre, under the HUD).</summary>
         public const float RestingY = -32f;
         public static readonly Vector2 MinSize = new Vector2(1320f, 700f);
-        public static readonly Vector2 MaxSize = new Vector2(1540f, 840f);
+        /// <summary>
+        /// Widest/tallest panel. 1600 wide (80 units of air on each side of the content) so an 8 x 3 grid of 24 cards
+        /// keeps its cards at about 91% instead of 87%; smaller grids never reach it.
+        /// </summary>
+        public static readonly Vector2 MaxSize = new Vector2(1600f, 840f);
 
-        /// <summary>Largest grid the panel can host: 1460x630.</summary>
+        /// <summary>Largest grid the panel can host: 1520x630.</summary>
         public static Vector2 MaxGridArea => new Vector2(MaxSize.x - 2f * SideMargin, MaxSize.y - HeaderHeight - FooterHeight);
         /// <summary>Lowest y of the HUD row (content space, centre origin).</summary>
         public static float HudBottom => ContentHeight * .5f - HudTop - HudHeight;

@@ -95,9 +95,14 @@ namespace Memora.Core
             => TryStartNewGame(count, names, PlayerCharacters.Ids, out error);
 
         public bool TryStartNewGame(int count, IReadOnlyList<string> names, IReadOnlyList<string> characterIds, out string error)
+            => TryStartNewGame(count, names, characterIds, ChallengePhases.DefaultDifficulty, out error);
+
+        /// <summary>Starts the prepared match with the difficulty chosen in the setup, shared by every participant.</summary>
+        public bool TryStartNewGame(int count, IReadOnlyList<string> names, IReadOnlyList<string> characterIds, GameDifficulty difficulty, out string error)
         {
             error = "Volte ao menu e escolha Novo Jogo para preparar sua equipe.";
             if (!newGamePending || loader.IsLoading) return false;
+            if (!GameDifficulties.IsSelectable(difficulty)) { error = "Escolha a dificuldade: Fácil, Médio ou Difícil."; return false; }
             if (!PlayerSetup.TryCreate(count, names, characterIds, out List<PlayerData> roster, out error)) return false;
             IReadOnlyList<LevelDefinition> sequence = gameManager.ConfiguredLevels;
             if (sequence.Count == 0 || sequence[0] == null || !loader.CanLoad(sequence[0].SceneName))
@@ -105,7 +110,7 @@ namespace Memora.Core
                 error = "O primeiro nível ainda não está disponível.";
                 return false;
             }
-            if (!gameManager.TryPrepareGame(roster, out error)) return false;
+            if (!gameManager.TryPrepareGame(roster, difficulty, out error)) return false;
             SaveData checkpoint = CaptureLevelStart();
             if (!Saves.TrySave(checkpoint, overwriteAuthorized, out error)) return false;
             if (!gameManager.TryStartPlaying()) { error = "Não foi possível iniciar a partida."; return false; }
@@ -139,7 +144,13 @@ namespace Memora.Core
                 string character = string.IsNullOrEmpty(player.characterId) ? PlayerCharacters.Ids[roster.Count] : player.characterId;
                 roster.Add(new PlayerData(player.id, player.name, PlayerCharacters.Color(character), character));
             }
-            if (!gameManager.TryRestoreGame(roster, result.Data.currentLevelId, result.Data.cooperativeScore, out error))
+            // The saved difficulty (Classic for saves made before difficulties existed) is kept as it was.
+            if (!result.Data.TryGetDifficulty(out GameDifficulty difficulty))
+            {
+                error = "O progresso salvo contém dados inválidos. Você pode começar um novo jogo.";
+                return false;
+            }
+            if (!gameManager.TryRestoreGame(roster, result.Data.currentLevelId, result.Data.cooperativeScore, difficulty, out error))
                 return false;
             if (result.Data.IsBoard)
             {
@@ -158,6 +169,14 @@ namespace Memora.Core
                 if (!gameManager.TryRestoreBoard(houses, result.Data.activePlayerIndex, specials, out error))
                 {
                     gameManager.TryReturnToMenu();
+                    return false;
+                }
+                // The saved withdrawals and arrival order (validated with the save); older saves have no withdrawals
+                // and rank arrived players in roster order.
+                if (!gameManager.TryRestoreStandings(result.Data.arrivalOrder, result.Data.withdrawnPlayers, result.Data.lastStanding))
+                {
+                    gameManager.TryReturnToMenu();
+                    error = "O progresso salvo contém dados inválidos. Você pode começar um novo jogo.";
                     return false;
                 }
                 // Each player's unfinished challenge comes back exactly as it was left (never redealt).
@@ -191,13 +210,24 @@ namespace Memora.Core
 
         private SaveData CaptureLevelStart()
         {
+            SaveData data;
             if (gameManager.Levels.CurrentLevel.SceneName != BoardGameplayScene)
-                return SaveData.CreateLevelStart(gameManager.Levels.CurrentLevel.Id,
+                data = SaveData.CreateLevelStart(gameManager.Levels.CurrentLevel.Id,
                     gameManager.Levels.CurrentIndex, gameManager.Scores.Score, gameManager.Players.Players);
-            SaveData data = SaveData.CreateBoardCheckpoint(gameManager.Levels.CurrentLevel.Id, gameManager.Levels.CurrentIndex,
-                gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.Houses,
-                gameManager.Players.CurrentPlayerIndex, gameManager.SpecialCards.ToSaved());
-            data.challenges = new List<SavedChallenge>(gameManager.ChallengeStates);
+            else
+            {
+                data = SaveData.CreateBoardCheckpoint(gameManager.Levels.CurrentLevel.Id, gameManager.Levels.CurrentIndex,
+                    gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.Houses,
+                    gameManager.Players.CurrentPlayerIndex, gameManager.SpecialCards.ToSaved());
+                data.challenges = new List<SavedChallenge>(gameManager.ChallengeStates);
+                // Placements so far (first to arrive first) and withdrawals: a continued match keeps the same ranking,
+                // and a player who withdrew never plays again. The summary (finished or not) depends on them.
+                data.arrivalOrder = gameManager.ArrivalOrderIds;
+                data.withdrawnPlayers = gameManager.WithdrawnIds;
+                data.lastStanding = gameManager.LastStandingPlayer != null ? gameManager.LastStandingPlayer.Id : string.Empty;
+                data.RefreshBoardSummary();
+            }
+            data.SetDifficulty(gameManager.Difficulty);
             return data;
         }
 

@@ -51,6 +51,23 @@ namespace Memora.Tests
             Assert.That(used.Count, Is.EqualTo(80), "Every image of the bank shows up over time.");
         }
 
+        /// <summary>Every pair count a difficulty asks for (4 to 11) draws distinct images and distinct theme pairs.</summary>
+        [TestCase(4)] [TestCase(6)] [TestCase(8)] [TestCase(9)] [TestCase(11)]
+        public void LargerChallengesDrawDistinctPairsToo(int pairs)
+        {
+            List<EducationalCardBank.Entry> bank = FakeBank();
+            var sets = new HashSet<string>();
+            for (int seed = 0; seed < 300; seed++)
+            {
+                List<EducationalCardBank.Entry> picked = EducationalCardBank.Pick(bank, pairs, new System.Random(seed));
+                Assert.That(picked.Count, Is.EqualTo(pairs));
+                Assert.That(picked.Select(entry => entry.id).Distinct().Count(), Is.EqualTo(pairs), "No pair repeated in a challenge.");
+                Assert.That(picked.Select(entry => entry.group).Distinct().Count(), Is.EqualTo(pairs), "No related images in the same challenge.");
+                sets.Add(string.Join(",", picked.Select(entry => entry.id).OrderBy(id => id)));
+            }
+            Assert.That(sets.Count, Is.GreaterThan(250), "An independent draw for every challenge.");
+        }
+
         [Test]
         public void DrawNeverInventsCardsWhenTheBankIsTooSmall()
         {
@@ -72,6 +89,31 @@ namespace Memora.Tests
             Assert.That(bank.Entries.GroupBy(entry => entry.group).All(group => group.Count() == 2), Is.True);
             Assert.That(bank.Entries.Single(entry => entry.id == "agua").displayName, Is.EqualTo("Água"), "Captions keep their accents.");
             Assert.That(bank.CanBuild(4), Is.True);
+            // 40 theme pairs: enough for the largest challenge of every phase in every difficulty (up to 11 pairs).
+            for (int phase = 0; phase < ChallengePhases.Count; phase++)
+                Assert.That(bank.CanBuild(ChallengePhases.MaxPairCountOfPhase(phase)), Is.True, "Phase " + (phase + 1) + " in its largest difficulty.");
+            Assert.That(bank.CanBuild(ChallengePhases.MaxPairCount), Is.True);
+        }
+
+        [Test]
+        public void ElevenPairDeckHasOnlyCompletePairsOfDifferentImages()
+        {
+            var bank = AssetDatabase.LoadAssetAtPath<EducationalCardBank>(BankPath);
+            for (int seed = 0; seed < 25; seed++)
+            {
+                List<CardData> deck = bank.BuildDeck(ChallengePhases.MaxPairCount, new System.Random(seed));
+                try
+                {
+                    Assert.That(deck.Count, Is.EqualTo(22), "Difícil, phase 3: 11 pairs.");
+                    Assert.That(deck.GroupBy(card => card.AssociationId).All(pair => pair.Count() == 2), Is.True, "Every card has exactly one partner.");
+                    Assert.That(deck.Select(card => card.Image).Distinct().Count(), Is.EqualTo(11), "No pair repeated.");
+                    Assert.That(deck.All(card => !string.IsNullOrWhiteSpace(card.DisplayName) && card.Image != null), Is.True, "Names and images kept.");
+                }
+                finally
+                {
+                    foreach (CardData card in deck) Object.DestroyImmediate(card);
+                }
+            }
         }
 
         [Test]

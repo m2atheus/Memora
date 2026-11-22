@@ -76,7 +76,14 @@ namespace Memora.Tests
                 var inputs = Root().GetComponentsInChildren<TMP_InputField>(true).OrderBy(item => item.name).ToArray();
                 Assert.That(inputs.Count(item => item.transform.parent.gameObject.activeInHierarchy), Is.EqualTo(count), "Only the needed name fields are shown.");
                 for (int i = 0; i < count; i++) inputs[i].text = names[i];
+                // Difficulty, shared by the whole team: Médio by default; the runs cover all three choices.
+                GameDifficulty difficulty = count == 2 ? GameDifficulty.Easy : count == 6 ? GameDifficulty.Hard : GameDifficulty.Medium;
+                Assert.That(setup.Difficulty, Is.EqualTo(GameDifficulty.Medium), "Médio is the default for a new match.");
+                Assert.That(setup.DifficultyOptionCount, Is.EqualTo(3), "Fácil, Médio and Difícil are offered.");
+                Button("DifficultyOption_" + difficulty).onClick.Invoke();
+                Assert.That(setup.Difficulty, Is.EqualTo(difficulty));
                 yield return null;
+                AssertDifficultySelector(difficulty, count);
                 BoardGameplayPreview.CaptureCurrent("setup-" + count);
                 Button("ChoosePiece1").onClick.Invoke();
                 if (count == 1)
@@ -91,6 +98,8 @@ namespace Memora.Tests
                 Button("StartButton").onClick.Invoke();
                 yield return WaitForScene("BoardGameplay");
                 BoardGameplayController controller = Controller();
+                Assert.That(session.Game.Difficulty, Is.EqualTo(difficulty), "The chosen difficulty reaches the match.");
+                Assert.That(session.Saves.Load().Data.difficulty, Is.EqualTo(difficulty.ToString()), "And is saved with it.");
                 Assert.That(session.Game.Players.Players.Select(p => p.DisplayName), Is.EqualTo(names.Take(count)));
                 Assert.That(session.Game.Players.Players.Select(p => p.CharacterId), Is.EqualTo(chosen));
                 Assert.That(controller.BoardView.Pieces.Count, Is.EqualTo(count), "One piece per participant, including solo.");
@@ -105,13 +114,15 @@ namespace Memora.Tests
                 BoardGameplayPreview.CaptureCurrent("board-" + count);
                 yield return Ready(controller);
                 CheckTurnHud(controller, 0, names[0], 1);
-                Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(8), "House 1 starts with initial difficulty (4 pairs).");
+                int firstPairs = difficulty == GameDifficulty.Hard ? 8 : 4;
+                Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(firstPairs * 2), "House 1: 4 pairs (Fácil/Médio) or 8 pairs (Difícil).");
                 Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "House 1 (the start) never hides a special card.");
-                Assert.That(controller.Challenge.SlotCount, Is.EqualTo(10), "Houses 1-5 always show 10 cards.");
-                Assert.That(controller.Challenge.EmptySlots.Count, Is.EqualTo(2), "A common first-phase challenge: 4 pairs + 2 empty cards.");
+                Assert.That(controller.Challenge.SlotCount, Is.EqualTo(firstPairs * 2 + 2), "10 cards (Fácil/Médio) or 18 cards (Difícil).");
+                Assert.That(controller.Challenge.EmptySlots.Count, Is.EqualTo(2), "A common challenge: the pairs + 2 empty cards.");
                 AssertEducationalPairs(controller.Challenge, true);
                 AssertCardsInsidePanel(controller);
-                AssertGrid(controller.Challenge, 5, 2);
+                if (difficulty == GameDifficulty.Hard) AssertGrid(controller.Challenge, 6, 3, .9f);
+                else AssertGrid(controller.Challenge, 5, 2);
                 BoardGameplayPreview.CaptureCurrent("memory-" + count);
                 string[] ids = session.Game.Players.Players.Select(player => player.Id).ToArray();
                 if (count == 1)
@@ -172,9 +183,10 @@ namespace Memora.Tests
                     yield return ContinueWith(new[] { 14 }, 0, new[] { (0, 14, "BackOneHouse") });
                     controller = Controller();
                     yield return Ready(controller);
-                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(16), "House 14 uses advanced difficulty (8 pairs).");
+                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(16), "House 14 in Médio: 8 pairs.");
                     Assert.That(controller.Challenge.SpecialType, Is.EqualTo(SpecialCardType.BackOneHouse));
-                    Assert.That(controller.Challenge.SlotCount, Is.EqualTo(17), "The card hides among the pairs.");
+                    Assert.That(controller.Challenge.SlotCount, Is.EqualTo(18), "The card takes one of the two extra slots: 8 pairs + 1 empty + 1 special.");
+                    Assert.That(controller.Challenge.EmptySlots.Count, Is.EqualTo(1));
                     AssertEducationalPairs(controller.Challenge, false);
                     AssertCardsInsidePanel(controller);
                     MemoryCardUI hidden = controller.Challenge.GetComponentsInChildren<MemoryCardUI>().First(card => card.Index == controller.Challenge.SpecialSlot);
@@ -185,6 +197,10 @@ namespace Memora.Tests
                     Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 15 }), "Completed with the special card still hidden, and no step back.");
                     Assert.That(session.Saves.Load().Data.checkpoint, Is.EqualTo("board-finished"));
                     Assert.That(session.Saves.Load().Data.specialCards.Single(card => card.house == 14).state, Is.EqualTo("Expired"), "Closed without activation, and saved.");
+                    Assert.That(controller.UI.CompletionTitleText, Does.Contain("Parabéns, " + names[0]), "Solo: the player is congratulated by name.");
+                    Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[0] }), "Solo: the player alone, highlighted.");
+                    Assert.That(controller.UI.ArrivalVisible, Is.False, "Solo ends at once: no intermediate arrival card.");
+                    Assert.That(Button("PlayAgainButton").gameObject.activeInHierarchy && Button("FinishReturnButton").gameObject.activeInHierarchy, Is.True);
                     BoardGameplayPreview.CaptureCurrent("completed-1");
                     Button("FinishReturnButton").onClick.Invoke();
                 }
@@ -227,9 +243,19 @@ namespace Memora.Tests
                     yield return ContinueWith(new[] { 14, 13 }, 0);
                     controller = Controller();
                     yield return Ready(controller);
+                    Assert.That(session.Game.Difficulty, Is.EqualTo(GameDifficulty.Easy), "Continue keeps the saved difficulty.");
+                    Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(8), "Fácil: 4 pairs even at house 14.");
+                    Assert.That(controller.Challenge.SlotCount, Is.EqualTo(10), "Fácil: 10 cards in every phase.");
+                    AssertGrid(controller.Challenge, 5, 2);
                     yield return Solve(controller.Challenge);
-                    yield return WaitUntil(() => controller.UI.TurnBannerVisible, "arrival banner");
-                    Assert.That(controller.UI.TurnBannerText, Does.Contain(names[0] + " chegou ao fim!"));
+                    // The first to arrive gets 1st place and a short arrival card; the match goes on for the other player.
+                    yield return WaitUntil(() => controller.UI.ArrivalVisible, "arrival card");
+                    Assert.That(controller.UI.ArrivalPlacement, Is.EqualTo(1));
+                    Assert.That(controller.UI.ArrivalText, Does.Contain("Parabéns, " + names[0]).And.Contain(GameplayUI.PlacementText(1)));
+                    Assert.That(controller.UI.CompletionVisible, Is.False, "No final screen while someone is still on the way.");
+                    Assert.That(session.Game.PlacementOf(ids[0]), Is.EqualTo(1));
+                    Assert.That(session.Saves.Load().Data.arrivalOrder, Is.EqualTo(new[] { ids[0] }), "The placement is saved at once.");
+                    BoardGameplayPreview.CaptureCurrent("arrival-1st");
                     yield return ReadyFor(controller, 1);
                     Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 15, 13 }));
                     Assert.That(session.Game.StateMachine.CurrentState, Is.EqualTo(GameState.Playing), "The team finishes only when everyone arrives.");
@@ -241,6 +267,10 @@ namespace Memora.Tests
                     Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 15, 15 }));
                     Assert.That(session.Game.StateMachine.CurrentState, Is.EqualTo(GameState.Finished));
                     Assert.That(session.Saves.Load().Data.checkpoint, Is.EqualTo("board-finished"));
+                    Assert.That(controller.UI.CompletionTitleText, Is.EqualTo("Fim de partida!"));
+                    Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[0], names[1] }), "Final ranking in arrival order.");
+                    Assert.That(controller.UI.CompletionPlacements, Is.EqualTo(new[] { 1, 2 }));
+                    Assert.That(session.Saves.Load().Data.arrivalOrder, Is.EqualTo(new[] { ids[0], ids[1] }));
                     BoardGameplayPreview.CaptureCurrent("completed-2");
                     Button("FinishReturnButton").onClick.Invoke();
                 }
@@ -281,8 +311,10 @@ namespace Memora.Tests
                     Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(12), "House 8: intermediate.");
                     AssertEducationalPairs(controller.Challenge, false);
                     AssertCardsInsidePanel(controller);
+                    yield return EmptyCardEndsTheTurnAcrossSaveFlow(controller, identities);
                     yield return SaveAndExit();
                     yield return SpecialCardsFlow(names);
+                    yield return WithdrawalFlow(names);
                 }
                 else
                 {
@@ -293,11 +325,29 @@ namespace Memora.Tests
                     BoardGameplayPreview.CaptureCurrent("board-6-house15");
                     yield return Ready(controller);
                     Assert.That(session.Game.Turns.ActiveIndex, Is.EqualTo(2));
+                    // Difícil, phase 3: 11 pairs + 2 extra cards = 24 cards, more pairs than the card pool has, so the
+                    // educational bank supplies them (never cards without a partner).
+                    Assert.That(session.Game.Difficulty, Is.EqualTo(GameDifficulty.Hard));
+                    Assert.That(controller.Challenge.PairCount, Is.EqualTo(11));
+                    Assert.That(controller.Challenge.SlotCount, Is.EqualTo(24));
+                    Assert.That(controller.Challenge.Session.Cards.GroupBy(card => card.Data.AssociationId).All(pair => pair.Count() == 2), Is.True, "Every normal card has exactly one partner.");
+                    AssertEducationalPairs(controller.Challenge, true);
+                    AssertCardsInsidePanel(controller);
+                    AssertGrid(controller.Challenge, 8, 3, .9f);
+                    ClickCard(controller.Challenge, 0);
+                    yield return WaitUntil(() => !controller.Challenge.IsResolving, "24-card flip");
+                    AssertCardNameReadable(controller.Challenge, 0);
                     BoardGameplayPreview.CaptureCurrent("memory-6-hard");
+                    controller.Challenge.CancelPendingSelection();
+                    yield return WaitUntil(() => !controller.Challenge.IsResolving, "24-card reset");
                     yield return Solve(controller.Challenge);
                     yield return WaitUntil(() => controller.UI.CompletionVisible, "six-player finish");
                     Assert.That(session.Game.Journey.IsFinished, Is.True);
                     Assert.That(controller.BoardView.Pieces.Select(p => p.NormalizedPosition).Distinct().Count(), Is.EqualTo(6));
+                    // Players 1, 2, 4, 5 and 6 were already on the arrival in a save without an order: roster order; the
+                    // third player arrives last.
+                    Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[0], names[1], names[3], names[4], names[5], names[2] }));
+                    Assert.That(controller.UI.CompletionPlacements, Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6 }));
                     BoardGameplayPreview.CaptureCurrent("completed-6");
                     Button("FinishReturnButton").onClick.Invoke();
                 }
@@ -382,10 +432,10 @@ namespace Memora.Tests
             // ends without any advance and the turn passes (player 3 already arrived, so player 4 plays).
             challenge = controller.Challenge;
             Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.BackOneHouse));
-            Assert.That(challenge.SlotCount, Is.EqualTo(17), "8 pairs + 1 special card (advanced phase unchanged).");
-            Assert.That(challenge.EmptySlots.Count, Is.Zero, "Only the first phase reserves empty cards.");
+            Assert.That(challenge.SlotCount, Is.EqualTo(18), "Médio, phase 3: 8 pairs + 1 empty card + 1 special card.");
+            Assert.That(challenge.EmptySlots.Count, Is.EqualTo(1), "Every phase reserves 2 extra slots; the special card takes one.");
             AssertCardsInsidePanel(controller);
-            BoardGameplayPreview.CaptureCurrent("special-17-cards");
+            BoardGameplayPreview.CaptureCurrent("special-18-cards");
             yield return SolvePairs(challenge, 1);
             int scoreBeforeBack = session.Game.Scores.Score;
             ClickSlot(challenge, challenge.SpecialSlot);
@@ -410,7 +460,7 @@ namespace Memora.Tests
             // Pass the turn: no movement; the pair already found is kept for this player's next turn.
             challenge = controller.Challenge;
             Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.SkipTurn));
-            Assert.That(challenge.SlotCount, Is.EqualTo(13), "6 pairs + 1 special card (intermediate phase unchanged).");
+            Assert.That(challenge.SlotCount, Is.EqualTo(14), "Médio, phase 2: 6 pairs + 1 empty card + 1 special card.");
             yield return SolvePairs(challenge, 1);
             string[] beforeSkip = GridSignature(challenge);
             ClickSlot(challenge, challenge.SpecialSlot);
@@ -452,10 +502,144 @@ namespace Memora.Tests
             yield return SaveAndExit();
         }
 
+        /// <summary>
+        /// Four players, player 4 at house 8 (player 3 already arrived). After a pair, an empty card is the first card
+        /// of the attempt: it ends the turn at once, with no movement and no points, and that is already saved, even
+        /// when the match is left while "Nada por aqui!" is still shown. After continuing, the next players play and
+        /// player 4 gets their own challenge back: the pair found, the same places, the empty card used (it never ends
+        /// another turn).
+        /// </summary>
+        private IEnumerator EmptyCardEndsTheTurnAcrossSaveFlow(BoardGameplayController controller, string[] ids)
+        {
+            MemoryChallenge challenge = controller.Challenge;
+            yield return SolvePairs(challenge, 1);
+            Assert.That(session.Game.Turns.ActiveIndex, Is.EqualTo(3), "A pair keeps the turn.");
+            Assert.That(challenge.Session.HasPendingSelection, Is.False, "The empty card is the first card of this attempt.");
+            int empty = challenge.EmptySlots.First();
+            int[] housesBefore = session.Game.Journey.Houses.ToArray();
+            int scoreBefore = session.Game.Scores.Score;
+            ClickSlot(challenge, empty);
+            Assert.That(challenge.IsEmptyRevealed(empty), Is.True);
+            Assert.That(controller.IsTransitioning && challenge.IsLocked, Is.True, "Input is blocked during the transition.");
+            int unmatched = challenge.Session.Cards.Select((card, index) => new { card, index }).First(item => !item.card.IsMatched).index;
+            Assert.That(challenge.TrySelect(challenge.SlotOf(unmatched)), Is.False, "No other card can be picked meanwhile.");
+            Assert.That(challenge.TrySelect(empty), Is.False, "The empty card acts only once.");
+            Assert.That(session.Game.Turns.ActiveIndex, Is.Zero, "Player 3 already arrived: player 1 is next.");
+            string[] beforeExit = GridSignature(challenge);
+
+            // Leave while the message is shown: the end of the turn and the used card are already in the save.
+            Button("ChallengePauseButton").onClick.Invoke();
+            Button("SaveExitButton").onClick.Invoke();
+            yield return WaitForScene("MainMenu");
+            SaveData saved = session.Saves.Load().Data;
+            Assert.That(saved.activePlayerIndex, Is.Zero, "The turn is not given back by leaving.");
+            Assert.That(saved.players.Select(player => player.house), Is.EqualTo(housesBefore), "An empty card never moves a piece.");
+            Assert.That(saved.cooperativeScore, Is.EqualTo(scoreBefore), "An empty card is not a pair.");
+            SavedChallenge record = saved.challenges.Single(item => item.player == ids[3]);
+            Assert.That(record.slots[empty].done, Is.True, "Saved as used.");
+            Assert.That(ChallengeRecords.MatchedPairs(record), Is.EqualTo(1), "The pair found is saved.");
+
+            Button("ContinueButton").onClick.Invoke();
+            yield return WaitForScene("BoardGameplay");
+            controller = Controller();
+            yield return ReadyFor(controller, 0);
+            yield return Miss(controller.Challenge);
+            yield return ReadyFor(controller, 1);
+            yield return Miss(controller.Challenge);
+            yield return ReadyFor(controller, 3);
+            challenge = controller.Challenge;
+            Assert.That(session.Game.Turns.ChallengeHouse, Is.EqualTo(8), "Player 4's own challenge, not another player's.");
+            Assert.That(GridSignature(challenge), Is.EqualTo(beforeExit), "Same cards in the same places, not reshuffled.");
+            Assert.That(challenge.MatchedPairs, Is.EqualTo(1), "The pair found before the empty card is kept.");
+            Assert.That(challenge.IsEmptyRevealed(empty), Is.True, "The empty card stays used.");
+            Assert.That(challenge.TrySelect(empty), Is.False, "A used empty card never ends another turn.");
+            Assert.That(session.Game.Turns.ActiveIndex, Is.EqualTo(3));
+            Assert.That(controller.IsTransitioning, Is.False);
+        }
+
+        /// <summary>
+        /// Four players on houses 5-8. The pause card takes the active piece's colour. "Desistir" asks first ("Cancelar"
+        /// changes nothing). Player 1 withdraws: the pause closes, three players go on, the faded piece never plays
+        /// again. Player 2 withdraws in the middle of a challenge (a pair found): their challenge is dropped. When
+        /// player 3 withdraws, player 4 is the only one left and wins at once; the final panel lists the others as
+        /// "Desistiu".
+        /// </summary>
+        private IEnumerator WithdrawalFlow(string[] names)
+        {
+            yield return ContinueWith(new[] { 5, 6, 7, 8 }, 0);
+            BoardGameplayController controller = Controller();
+            yield return Ready(controller);
+            string[] ids = session.Game.Players.Players.Select(player => player.Id).ToArray();
+
+            Button("PauseButton").onClick.Invoke();
+            Assert.That(controller.UI.PauseVisible, Is.True);
+            Assert.That(controller.UI.PauseFrameColor, Is.EqualTo(GameplayUI.PauseFrameTone(session.Game.Players.Players[0].Color)), "The frame takes the active piece's colour.");
+            Assert.That(Button("WithdrawButton").gameObject.activeInHierarchy && Button("WithdrawButton").interactable, Is.True);
+            BoardGameplayPreview.CaptureCurrent("pause-player-1");
+            Button("WithdrawButton").onClick.Invoke();
+            Assert.That(controller.UI.WithdrawConfirmVisible, Is.True, "Never without a confirmation.");
+            Assert.That(controller.UI.WithdrawConfirmText, Does.Contain("Tem certeza que deseja desistir da partida?"));
+            Assert.That(session.Game.Journey.Withdrawn, Is.Empty, "Nothing changes before confirming.");
+            BoardGameplayPreview.CaptureCurrent("withdraw-confirm");
+            Button("CancelWithdrawButton").onClick.Invoke();
+            Assert.That(controller.UI.WithdrawConfirmVisible, Is.False);
+            Assert.That(controller.UI.PauseVisible && session.Game.StateMachine.CurrentState == GameState.Paused, Is.True, "Cancel keeps the pause.");
+            Assert.That(session.Game.Journey.Withdrawn, Is.Empty);
+
+            // Player 1 withdraws: three players go on.
+            Button("WithdrawButton").onClick.Invoke();
+            Assert.That(controller.UI.WithdrawConfirmText, Does.Contain("os outros 3 jogadores continuam"));
+            Button("ConfirmWithdrawButton").onClick.Invoke();
+            Assert.That(session.Game.Journey.IsWithdrawn(0), Is.True);
+            Assert.That(controller.UI.PauseVisible, Is.False, "The pause closes.");
+            Assert.That(session.Game.IsPlaying, Is.True);
+            Assert.That(session.Game.Turns.ActiveIndex, Is.EqualTo(1));
+            Assert.That(session.Saves.Load().Data.withdrawnPlayers, Is.EqualTo(new[] { ids[0] }), "Saved at once.");
+            yield return WaitUntil(() => controller.UI.TurnBannerVisible, "withdraw banner");
+            Assert.That(controller.UI.TurnBannerText, Does.Contain(names[0] + " desistiu").And.Contain("Agora é a vez de " + names[1]));
+            yield return ReadyFor(controller, 1);
+            Assert.That(controller.BoardView.Pieces[0].IsWithdrawn, Is.True, "The piece is marked as out.");
+            Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 5, 6, 7, 8 }), "Nobody moves.");
+
+            // Player 2 withdraws mid-challenge, after a pair.
+            yield return SolvePairs(controller.Challenge, 1);
+            Button("PauseButton").onClick.Invoke();
+            Assert.That(controller.UI.PauseFrameColor, Is.EqualTo(GameplayUI.PauseFrameTone(session.Game.Players.Players[1].Color)));
+            Button("WithdrawButton").onClick.Invoke();
+            Button("ConfirmWithdrawButton").onClick.Invoke();
+            yield return ReadyFor(controller, 2);
+            Assert.That(session.Game.TryGetChallengeState(ids[1], out _), Is.False, "The withdrawn player's challenge is dropped.");
+            Assert.That(controller.Challenge.MatchedPairs, Is.Zero, "Player 3 gets their own challenge.");
+
+            // Withdrawn players never get the turn again.
+            yield return Miss(controller.Challenge);
+            yield return ReadyFor(controller, 3);
+            yield return Miss(controller.Challenge);
+            yield return ReadyFor(controller, 2);
+
+            // Player 3 withdraws: player 4 is the only one left and wins.
+            Button("PauseButton").onClick.Invoke();
+            Button("WithdrawButton").onClick.Invoke();
+            Assert.That(controller.UI.WithdrawConfirmText, Does.Contain(names[3]).And.Contain("vence a partida"));
+            Button("ConfirmWithdrawButton").onClick.Invoke();
+            Assert.That(session.Game.StateMachine.CurrentState, Is.EqualTo(GameState.Finished), "The match ends at once.");
+            yield return WaitUntil(() => controller.UI.CompletionVisible, "last standing wins");
+            Assert.That(session.Game.LastStandingPlayer.Id, Is.EqualTo(ids[3]));
+            Assert.That(session.Game.PlacementOf(ids[3]), Is.EqualTo(1));
+            Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[3], names[0], names[1], names[2] }), "Winner first, then who withdrew.");
+            Assert.That(controller.UI.CompletionPlacements, Is.EqualTo(new[] { 1, 0, 0, 0 }), "0 = Desistiu.");
+            SaveData saved = session.Saves.Load().Data;
+            Assert.That(saved.checkpoint, Is.EqualTo("board-finished"));
+            Assert.That(saved.lastStanding, Is.EqualTo(ids[3]));
+            Assert.That(saved.withdrawnPlayers, Is.EqualTo(new[] { ids[0], ids[1], ids[2] }));
+            BoardGameplayPreview.CaptureCurrent("completed-last-standing");
+            Button("FinishReturnButton").onClick.Invoke();
+        }
+
         private string SavedState(string[] ids, int player, int house)
             => session.Saves.Load().Data.specialCards.Single(card => card.player == ids[player] && card.house == house).state;
         /// <summary>
-        /// "Embaralhamento!" at house 6 (6 pairs + the special card): one pair is already found and a single card is
+        /// "Embaralhamento!" at house 6 (6 pairs + 1 empty card + the special card): one pair is already found and a single card is
         /// waiting. The waiting card turns face down, only the unmatched cards move (with an animation, input blocked),
         /// every association survives, the found pair stays where it was, and the same challenge is then solved.
         /// </summary>
@@ -463,7 +647,7 @@ namespace Memora.Tests
         {
             MemoryChallenge challenge = controller.Challenge;
             Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.Shuffle));
-            Assert.That(challenge.SlotCount, Is.EqualTo(13), "6 pairs + 1 special card: the shuffle card never adds a card.");
+            Assert.That(challenge.SlotCount, Is.EqualTo(14), "6 pairs + 1 empty card + 1 special card: the shuffle card never adds a card.");
             yield return SolvePairs(challenge, 1);
             int waiting = challenge.Session.Cards.Select((card, index) => new { card, index }).First(item => !item.card.IsMatched).index;
             ClickCard(challenge, waiting);
@@ -493,7 +677,7 @@ namespace Memora.Tests
             BoardGameplayPreview.CaptureCurrent("special-shuffle-done");
 
             // Logical state: same cards, same pairs, found pair untouched, everything else really moved.
-            Assert.That(challenge.SlotCount, Is.EqualTo(13));
+            Assert.That(challenge.SlotCount, Is.EqualTo(14));
             Assert.That(challenge.PairCount, Is.EqualTo(6), "Same number of pairs to win.");
             Assert.That(challenge.MatchedPairs, Is.EqualTo(1), "Found pairs stay found.");
             foreach (var pair in matchedSlots) Assert.That(challenge.SlotOf(pair.Key), Is.EqualTo(pair.Value), "Found pairs never move.");
@@ -507,7 +691,7 @@ namespace Memora.Tests
             string[] lookAfter = Enumerable.Range(0, challenge.SlotCount).Select(slot => Look(challenge, slot)).ToArray();
             Assert.That(lookAfter, Is.Not.EqualTo(lookBefore), "The arrangement really changed.");
             Assert.That(lookAfter.OrderBy(item => item), Is.EqualTo(lookBefore.OrderBy(item => item)), "Same cards, only in other places.");
-            Assert.That(challenge.LastShuffleCount, Is.EqualTo(10), "The 10 unmatched cards moved.");
+            Assert.That(challenge.LastShuffleCount, Is.EqualTo(11), "The 10 unmatched cards and the hidden empty card moved.");
             // Views: each card shows its own data, reports its new slot, and rests exactly in its grid cell.
             views = challenge.GetComponentsInChildren<MemoryCardUI>();
             Assert.That(views.Select(view => view.Index).Distinct().Count(), Is.EqualTo(challenge.SlotCount), "No duplicated card on screen.");
@@ -632,6 +816,13 @@ namespace Memora.Tests
             ClickSlot(challenge, empty);
             Assert.That(controller.UI.ChallengeFeedbackText, Does.StartWith("Nada por aqui!"));
             Assert.That(challenge.TrySelect(challenge.SlotOf(1)), Is.False, "No more clicks once the attempt ended.");
+            Assert.That(challenge.TrySelect(empty), Is.False, "The empty card acts only once.");
+            // Committed at once (the animation only follows): the turn already belongs to the next player, and the save
+            // already holds the used empty card in this player's challenge.
+            Assert.That(session.Game.Turns.ActiveIndex, Is.Zero, "The turn passed as soon as the empty card was revealed.");
+            SaveData atReveal = session.Saves.Load().Data;
+            Assert.That(atReveal.activePlayerIndex, Is.Zero, "And it was saved.");
+            Assert.That(atReveal.challenges.Single(record => record.player == ids[1]).slots[empty].done, Is.True, "The used empty card is saved as used.");
             yield return WaitUntil(() => controller.UI.TurnBannerVisible, "empty card banner");
             Assert.That(controller.UI.TurnBannerText, Does.Contain("Nada por aqui!").And.Contain("Agora é a vez de " + names[0]));
             Assert.That(challenge.Session.Cards[0].IsFaceUp, Is.False, "The waiting card was turned back before the turn ended.");
@@ -773,11 +964,48 @@ namespace Memora.Tests
                 Assert.That(pill.Overlaps(ScreenRect((RectTransform)Button(button).transform)), Is.False, "The pill never covers " + button + ".");
         }
 
-        private static void AssertGrid(MemoryChallenge challenge, int columns, int rows)
+        private static void AssertGrid(MemoryChallenge challenge, int columns, int rows, float minScale = 1f)
         {
             Assert.That(challenge.Layout.Columns, Is.EqualTo(columns));
             Assert.That(challenge.Layout.Rows, Is.EqualTo(rows));
-            Assert.That(challenge.Layout.Scale, Is.GreaterThanOrEqualTo(1f), "Cards stay at least at their authored size.");
+            Assert.That(challenge.Layout.Scale, Is.GreaterThanOrEqualTo(minScale), "Cards stay readable (at least " + minScale * 100f + "% of their authored size).");
+        }
+
+        /// <summary>
+        /// "Preparar partida": the three difficulty options sit inside the "Quantos vão jogar?" card, below the counter,
+        /// one under the other without overlapping; each title and description stays on one line inside its card;
+        /// only the chosen one is highlighted; and the panel (with 1 to 6 name fields) stays on screen.
+        /// </summary>
+        private static void AssertDifficultySelector(GameDifficulty selected, int count)
+        {
+            Canvas.ForceUpdateCanvases();
+            Rect column = ScreenRect(Find("QuantityColumn"));
+            Rect counter = ScreenRect(Find("PlayerCountControls"));
+            Rect previous = default;
+            foreach (GameDifficulty value in GameDifficulties.Selectable)
+            {
+                var card = (RectTransform)Button("DifficultyOption_" + value).transform;
+                Rect rect = ScreenRect(card);
+                Assert.That(column.Contains(rect.min) && column.Contains(rect.max), Is.True, value + " stays inside the quantity card.");
+                Assert.That(rect.yMax, Is.LessThanOrEqualTo(counter.yMin + .5f), value + " sits below the counter.");
+                if (previous != default) Assert.That(rect.Overlaps(previous), Is.False, "Options never overlap.");
+                previous = rect;
+                foreach (TMP_Text label in card.GetComponentsInChildren<TMP_Text>())
+                {
+                    label.ForceMeshUpdate();
+                    Assert.That(label.textInfo.lineCount, Is.EqualTo(1), label.text + " stays on one line.");
+                    Bounds bounds = label.textBounds;
+                    Vector3 min = label.transform.TransformPoint(bounds.min), max = label.transform.TransformPoint(bounds.max);
+                    Assert.That(min.x >= rect.xMin && max.x <= rect.xMax, Is.True, label.text + " fits its card.");
+                    Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(17f), label.text + " keeps a readable size.");
+                }
+                Assert.That(card.Find("Radio/Dot").GetComponent<Image>().enabled, Is.EqualTo(value == selected), "Only the chosen option is marked.");
+            }
+            Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
+            Rect panel = ScreenRect(Find("SetupPanel"));
+            Assert.That(screen.Contains(panel.min) && screen.Contains(panel.max), Is.True, "The setup panel fits the screen with " + count + " players.");
+            Rect start = ScreenRect((RectTransform)Button("StartButton").transform);
+            Assert.That(screen.Contains(start.min) && screen.Contains(start.max), Is.True, "Iniciar stays reachable.");
         }
 
         private static void ClickSlot(MemoryChallenge challenge, int slot)
@@ -806,6 +1034,10 @@ namespace Memora.Tests
             }
             for (int i = 0; i < houses.Length; i++) data.players[i].house = houses[i];
             data.activePlayerIndex = active;
+            // Houses rewritten: the arrival order is derived again (arrived players in roster order), nobody withdrew.
+            data.arrivalOrder = new System.Collections.Generic.List<string>();
+            data.withdrawnPlayers = new System.Collections.Generic.List<string>();
+            data.lastStanding = string.Empty;
             data.RefreshBoardSummary();
             Assert.That(session.Saves.TrySave(data, true, out string error), Is.True, error);
             Button("ContinueButton").onClick.Invoke();

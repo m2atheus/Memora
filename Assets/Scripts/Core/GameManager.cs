@@ -41,6 +41,132 @@ namespace Memora.Core
         /// <summary>Each player's unfinished challenge (keyed by player id), resumed when their turn comes back.</summary>
         private readonly Dictionary<string, SavedChallenge> challengeStates = new Dictionary<string, SavedChallenge>(System.StringComparer.Ordinal);
         public bool IsPlaying => StateMachine.CurrentState == GameState.Playing;
+        /// <summary>Difficulty of the match, shared by every participant (only the number of cards depends on it).</summary>
+        public GameDifficulty Difficulty => Journey.Difficulty;
+
+        /// <summary>Players who reached the arrival, in arrival order (index 0 = 1st place). Grows during the match.</summary>
+        public IReadOnlyList<PlayerData> Ranking
+        {
+            get
+            {
+                var ranking = new List<PlayerData>();
+                foreach (int index in Journey.Arrivals)
+                    if (index >= 0 && index < Players.Players.Count) ranking.Add(Players.Players[index]);
+                return ranking;
+            }
+        }
+
+        /// <summary>Placement of a player (1 = first to arrive), 0 while still on the way or unknown.</summary>
+        public int PlacementOf(string playerId)
+        {
+            for (int i = 0; i < Players.Players.Count; i++)
+                if (Players.Players[i].Id == playerId) return Journey.PlacementOf(i);
+            return 0;
+        }
+
+        /// <summary>Arrival order by player id, as saved (first to arrive first).</summary>
+        public List<string> ArrivalOrderIds
+        {
+            get
+            {
+                var ids = new List<string>();
+                foreach (PlayerData player in Ranking) ids.Add(player.Id);
+                return ids;
+            }
+        }
+
+        /// <summary>
+        /// Continue: applies the saved arrival order (player ids of this roster who are on the arrival). Empty or
+        /// missing (older saves): arrived players are ranked in roster order. False, keeping that order, when the
+        /// saved one does not match this board.
+        /// </summary>
+        public bool TryRestoreArrivalOrder(IReadOnlyList<string> playerIds)
+        {
+            if (playerIds == null || playerIds.Count == 0) return true;
+            return TryIndices(playerIds, out List<int> order) && Journey.TryRestoreArrivals(order);
+        }
+
+        /// <summary>
+        /// Continue: saved withdrawals, last-standing player and arrival order, all by player id. Missing values
+        /// (older saves) mean "nobody". The turn is re-checked afterwards, so a withdrawn player never plays.
+        /// </summary>
+        public bool TryRestoreStandings(IReadOnlyList<string> arrivalIds, IReadOnlyList<string> withdrawnIds, string lastStandingId)
+        {
+            if (!TryIndices(withdrawnIds, out List<int> withdrawnIndices)) return false;
+            int lastStanding = -1;
+            if (!string.IsNullOrEmpty(lastStandingId) && (lastStanding = IndexOfPlayer(lastStandingId)) < 0) return false;
+            if (!TryIndices(arrivalIds, out List<int> order)) return false;
+            if (!Journey.TryRestoreWithdrawals(withdrawnIndices, lastStanding)) return false;
+            if (order.Count > 0 && !Journey.TryRestoreArrivals(order)) return false;
+            Turns.Reset();
+            return true;
+        }
+
+        private bool TryIndices(IReadOnlyList<string> ids, out List<int> indices)
+        {
+            indices = new List<int>();
+            if (ids == null) return true;
+            foreach (string id in ids)
+            {
+                int index = IndexOfPlayer(id);
+                if (index < 0) return false;
+                indices.Add(index);
+            }
+            return true;
+        }
+
+        private int IndexOfPlayer(string id)
+        {
+            for (int i = 0; i < Players.Players.Count; i++) if (Players.Players[i].Id == id) return i;
+            return -1;
+        }
+
+        /// <summary>Players who withdrew, in withdrawal order.</summary>
+        public IReadOnlyList<PlayerData> WithdrawnPlayers
+        {
+            get
+            {
+                var list = new List<PlayerData>();
+                foreach (int index in Journey.Withdrawn) if (index >= 0 && index < Players.Players.Count) list.Add(Players.Players[index]);
+                return list;
+            }
+        }
+
+        public List<string> WithdrawnIds
+        {
+            get { var ids = new List<string>(); foreach (PlayerData player in WithdrawnPlayers) ids.Add(player.Id); return ids; }
+        }
+
+        /// <summary>Player classified because everyone else in the race withdrew (null when nobody was).</summary>
+        public PlayerData LastStandingPlayer
+            => Journey.LastStanding >= 0 && Journey.LastStanding < Players.Players.Count ? Players.Players[Journey.LastStanding] : null;
+
+        public bool IsWithdrawn(string playerId)
+        {
+            int index = IndexOfPlayer(playerId);
+            return index >= 0 && Journey.IsWithdrawn(index);
+        }
+
+        /// <summary>"Desistir" is possible now: the match is running (or paused) and the active player can leave.</summary>
+        public bool CanWithdrawActivePlayer => !isChangingFlow && (IsPlaying || StateMachine.CurrentState == GameState.Paused) && Turns.CanWithdraw;
+
+        /// <summary>
+        /// "Desistir" for the active player, committed in one call: they leave the race (no placement, no more turns),
+        /// their unfinished challenge is dropped, the turn goes to the next player still in the race, and the match
+        /// ends when nobody is left in it (the last player standing, if any, was classified by the rules). A paused
+        /// match is resumed first: the pause menu is where the choice is made.
+        /// </summary>
+        public bool TryWithdrawActivePlayer(out WithdrawalOutcome outcome)
+        {
+            outcome = default;
+            if (!CanWithdrawActivePlayer) return false;
+            if (StateMachine.CurrentState == GameState.Paused && !StateMachine.TryTransitionTo(GameState.Playing)) return false;
+            string playerId = Turns.ActivePlayer.Id;
+            if (!Turns.TryWithdraw(out outcome)) return false;
+            ClearChallengeState(playerId);
+            if (outcome.EndsMatch) StateMachine.TryTransitionTo(GameState.Finished);
+            return true;
+        }
 
         /// <summary>Unfinished challenges in roster order (what the save stores).</summary>
         public IReadOnlyList<SavedChallenge> ChallengeStates
@@ -60,10 +186,10 @@ namespace Memora.Core
             return !string.IsNullOrEmpty(playerId) && challengeStates.TryGetValue(playerId, out state);
         }
 
-        /// <summary>Keeps a player's unfinished challenge (only valid records of players of this match).</summary>
+        /// <summary>Keeps a player's unfinished challenge (only valid records of players of this match, in its difficulty).</summary>
         public bool StoreChallengeState(SavedChallenge state)
         {
-            if (!ChallengeRecords.IsValid(state) || !IsRosterPlayer(state.player)) return false;
+            if (!ChallengeRecords.IsValid(state, Difficulty) || !IsRosterPlayer(state.player)) return false;
             challengeStates[state.player] = state;
             return true;
         }
@@ -119,9 +245,17 @@ namespace Memora.Core
         }
 
         public bool TryPrepareGame(IReadOnlyList<PlayerData> roster, out string error)
-            => TryConfigureSession(roster, 0, 0, out error);
+            => TryPrepareGame(roster, ChallengePhases.DefaultDifficulty, out error);
+
+        /// <summary>New match with the difficulty chosen in the setup (the same for every participant).</summary>
+        public bool TryPrepareGame(IReadOnlyList<PlayerData> roster, GameDifficulty difficulty, out string error)
+            => TryConfigureSession(roster, 0, 0, difficulty, out error);
 
         public bool TryRestoreGame(IReadOnlyList<PlayerData> roster, string levelId, int score, out string error)
+            => TryRestoreGame(roster, levelId, score, ChallengePhases.DefaultDifficulty, out error);
+
+        /// <summary>Continue: the saved difficulty is kept as it was (it is never replaced by the current default).</summary>
+        public bool TryRestoreGame(IReadOnlyList<PlayerData> roster, string levelId, int score, GameDifficulty difficulty, out string error)
         {
             int index = levelSequence.FindIndex(level => level != null && level.Id == levelId);
             if (index < 0 || score < 0)
@@ -129,11 +263,16 @@ namespace Memora.Core
                 error = "O nível do progresso salvo não está disponível nesta versão.";
                 return false;
             }
-            return TryConfigureSession(roster, index, score, out error);
+            return TryConfigureSession(roster, index, score, difficulty, out error);
         }
 
-        private bool TryConfigureSession(IReadOnlyList<PlayerData> roster, int levelIndex, int score, out string error)
+        private bool TryConfigureSession(IReadOnlyList<PlayerData> roster, int levelIndex, int score, GameDifficulty difficulty, out string error)
         {
+            if (!GameDifficulties.IsKnown(difficulty))
+            {
+                error = "Escolha uma dificuldade válida para a partida.";
+                return false;
+            }
             bool isAlreadyPreparing = StateMachine.CurrentState == GameState.Preparing && isRosterPreparation;
             if (isChangingFlow || (!isAlreadyPreparing && (!StateMachine.CanTransitionTo(GameState.Preparing)
                 || (StateMachine.CurrentState != GameState.MainMenu && StateMachine.CurrentState != GameState.Finished))))
@@ -156,7 +295,7 @@ namespace Memora.Core
                 Levels.Configure(levelSequence, levelIndex);
                 Scores.Reset();
                 Scores.AddPoints(score);
-                Journey.Configure(roster.Count);
+                Journey.Configure(roster.Count, difficulty);
                 Turns.Reset();
                 challengeStates.Clear();
                 // A different, individual distribution for every player of every new match; a continued match replaces

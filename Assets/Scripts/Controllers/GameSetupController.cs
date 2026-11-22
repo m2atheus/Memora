@@ -18,7 +18,8 @@ namespace Memora.Controllers
         {
             if (session == null) return;
             var selected = characterSelection != null ? characterSelection.ReadSelections() : Memora.Multiplayer.PlayerCharacters.Ids;
-            if (session.TryStartNewGame(view.PlayerCount, view.ReadNames(), selected, out string error)) view.SetBusy(true);
+            // One difficulty for the whole team, chosen on this screen.
+            if (session.TryStartNewGame(view.PlayerCount, view.ReadNames(), selected, view.Difficulty, out string error)) view.SetBusy(true);
             else ShowError(error);
         }
         private void Back()

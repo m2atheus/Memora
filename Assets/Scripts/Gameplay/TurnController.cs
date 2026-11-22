@@ -40,7 +40,9 @@ namespace Memora.Gameplay
         public PlayerData ActivePlayer => players.CurrentPlayer;
         public bool IsSolo => players.Players.Count == 1;
         public int ActiveHouse => ActiveIndex >= 0 && ActiveIndex < journey.PlayerCount ? journey.HouseOf(ActiveIndex) : 1;
-        public int ActivePairCount => BoardJourney.PairCountFor(ActiveHouse);
+        /// <summary>Difficulty of the match (only the number of cards depends on it, never the turn rules).</summary>
+        public GameDifficulty Difficulty => journey.Difficulty;
+        public int ActivePairCount => journey.PairCountAt(ActiveHouse);
         public bool IsBusy => Phase == TurnPhase.Challenge || Phase == TurnPhase.Advancing;
         /// <summary>House where the running challenge opened (its special card belongs to this house).</summary>
         public int ChallengeHouse { get; private set; }
@@ -58,7 +60,7 @@ namespace Memora.Gameplay
             if (journey.PlayerCount == 0 || journey.PlayerCount != players.Players.Count) { Phase = TurnPhase.Idle; return; }
             if (journey.IsFinished) { Phase = TurnPhase.Finished; return; }
             Phase = TurnPhase.Idle;
-            if (ActiveIndex < 0 || journey.IsPlayerFinished(ActiveIndex)) players.TrySetTurn(NextUnfinished(Math.Max(ActiveIndex, 0)));
+            if (ActiveIndex < 0 || !journey.IsInRace(ActiveIndex)) players.TrySetTurn(NextUnfinished(Math.Max(ActiveIndex, 0)));
         }
 
         /// <summary>A miss (or an empty card) can hand the turn to someone else: another player has not arrived yet.</summary>
@@ -73,11 +75,11 @@ namespace Memora.Gameplay
         /// </summary>
         public bool TryBeginChallenge(int resumeHouse)
         {
-            if (Phase != TurnPhase.Idle || journey.IsFinished || ActiveIndex < 0 || journey.IsPlayerFinished(ActiveIndex)) return false;
+            if (Phase != TurnPhase.Idle || journey.IsFinished || ActiveIndex < 0 || !journey.IsInRace(ActiveIndex)) return false;
             Phase = TurnPhase.Challenge;
             TurnNumber++;
             ChallengeHouse = resumeHouse >= 1 && resumeHouse < BoardJourney.HouseCount ? resumeHouse : ActiveHouse;
-            ChallengePairCount = BoardJourney.PairCountFor(ChallengeHouse);
+            ChallengePairCount = journey.PairCountAt(ChallengeHouse);
             return true;
         }
 
@@ -159,14 +161,42 @@ namespace Memora.Gameplay
             return true;
         }
 
-        /// <summary>Index of the next player (round robin) who has not arrived; may be <paramref name="from"/> itself.</summary>
+        /// <summary>
+        /// The active player can withdraw: they are in the race and their piece is not walking (a solved challenge is
+        /// committed first, so an advance is never lost or applied to someone else).
+        /// </summary>
+        public bool CanWithdraw => (Phase == TurnPhase.Idle || Phase == TurnPhase.Challenge) && ActiveIndex >= 0 && journey.IsInRace(ActiveIndex);
+
+        /// <summary>
+        /// "Desistir": the active player leaves the match for good (no advance, no placement, no more turns). Any open
+        /// challenge of theirs is over. The turn goes to the next player still in the race; when nobody is left in the
+        /// race (solo, or the withdrawal left a single player, who is then classified as the last standing) the match
+        /// is over.
+        /// </summary>
+        public bool TryWithdraw(out WithdrawalOutcome outcome)
+        {
+            outcome = default;
+            if (!CanWithdraw) return false;
+            int player = ActiveIndex;
+            if (!journey.TryWithdraw(player)) return false;
+            if (journey.IsFinished) Phase = TurnPhase.Finished;
+            else
+            {
+                players.TrySetTurn(NextUnfinished(player));
+                Phase = TurnPhase.Idle;
+            }
+            outcome = new WithdrawalOutcome(player, journey.IsFinished ? -1 : ActiveIndex, journey.LastStanding, journey.IsFinished);
+            return true;
+        }
+
+        /// <summary>Index of the next player (round robin) still in the race (not arrived, not withdrawn); may be <paramref name="from"/> itself.</summary>
         public int NextUnfinished(int from)
         {
             int count = players.Players.Count;
             for (int step = 1; step <= count; step++)
             {
                 int candidate = (from + step) % count;
-                if (!journey.IsPlayerFinished(candidate)) return candidate;
+                if (journey.IsInRace(candidate)) return candidate;
             }
             return from;
         }

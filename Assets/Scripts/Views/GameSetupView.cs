@@ -8,7 +8,8 @@ namespace Memora.Views
 {
     /// <summary>
     /// "Preparar partida" view. Behaviour lives here; GameSetupView.Skin.cs restyles the existing layout once at
-    /// startup with the shared <see cref="Memora.Gameplay.GameplayTheme"/>.
+    /// startup with the shared <see cref="Memora.Gameplay.GameplayTheme"/>, and GameSetupView.Difficulty.cs adds the
+    /// difficulty choice (Fácil, Médio, Difícil) shared by the whole team.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed partial class GameSetupView : MonoBehaviour
@@ -82,6 +83,7 @@ namespace Memora.Views
             fewerButton.interactable = !busy && playerCount > PlayerManager.MinimumPlayers;
             moreButton.interactable = !busy && playerCount < PlayerManager.MaximumPlayers;
             foreach (TMP_InputField input in nameInputs) input.interactable = !busy;
+            SetDifficultyBusy(busy);
         }
     }
 }

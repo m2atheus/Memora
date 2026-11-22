@@ -1,0 +1,4 @@
+Base path: 'F:/6000.6.8f1/Editor/Data', plugins path 'F:/6000.6.8f1/Editor/Data/PlaybackEngines', jobs: y
+Cmd: initializeCompiler
+
+Cmd: shutdown

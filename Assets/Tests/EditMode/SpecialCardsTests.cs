@@ -122,7 +122,9 @@ namespace Memora.Tests
         {
             ChallengeComposition first = ChallengeComposition.ForHouse(4, 4, SpecialCardType.Shuffle);
             Assert.That((first.NormalCount, first.EmptyCount, first.SpecialCount, first.TotalCards), Is.EqualTo((8, 1, 1, 10)));
-            Assert.That(ChallengeComposition.ForHouse(8, 6, SpecialCardType.Shuffle).TotalCards, Is.EqualTo(13), "Later phases keep their progression.");
+            Assert.That(ChallengeComposition.ForHouse(8, 6, SpecialCardType.Shuffle, GameDifficulty.Medium).TotalCards, Is.EqualTo(14), "Médio, phase 2: 6 pairs + 1 empty + the card.");
+            Assert.That(ChallengeComposition.ForHouse(8, 6, SpecialCardType.Shuffle, GameDifficulty.Classic).TotalCards, Is.EqualTo(13), "Older saves keep their progression.");
+            Assert.That(ChallengeComposition.ForHouse(13, 11, SpecialCardType.Shuffle, GameDifficulty.Hard).TotalCards, Is.EqualTo(24), "Never a 25th card.");
             Assert.That(SpecialCardPlan.TryFromSaved(new List<SavedSpecialCard> { new SavedSpecialCard { player = "p1", house = 6, type = "Shuffle", state = "Activated", consumed = true } }, out List<SpecialCardEvent> saved), Is.True, "Saved and restored by name.");
             Assert.That(saved.Single(), Is.EqualTo(new SpecialCardEvent("p1", 6, SpecialCardType.Shuffle, SpecialCardState.Activated)));
             var plan = new SpecialCardPlan();
@@ -524,7 +526,8 @@ namespace Memora.Tests
 
         // ---------- grid ----------
 
-        [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(12)] [TestCase(13)] [TestCase(16)] [TestCase(17)]
+        [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(12)] [TestCase(13)] [TestCase(14)] [TestCase(16)] [TestCase(17)]
+        [TestCase(18)] [TestCase(20)] [TestCase(24)]
         public void GridFitsTheAreaKeepsProportionsAndReadableCards(int count)
         {
             var cell = new Vector2(192f, 214f);
@@ -536,6 +539,11 @@ namespace Memora.Tests
             Assert.That(layout.Scale, Is.InRange(.9f, ChallengePanelLayout.MaxCardScale), "Cards between 90% and 120% of their authored size.");
             if (count <= 10) Assert.That(layout.Scale, Is.EqualTo(ChallengePanelLayout.MaxCardScale), "Few cards are shown big, not tiny in a large panel.");
             if (count == 10) Assert.That((layout.Columns, layout.Rows), Is.EqualTo((5, 2)), "The first phase's 10 cards: 5 columns x 2 rows.");
+            // The new difficulties: the arrangement that shows the cards biggest in the real panel area.
+            if (count == 14) Assert.That((layout.Columns, layout.Rows), Is.EqualTo((7, 2)), "14 cards: 7 x 2 (bigger cards than 5 x 3).");
+            if (count == 18) Assert.That((layout.Columns, layout.Rows), Is.EqualTo((6, 3)));
+            if (count == 20) Assert.That((layout.Columns, layout.Rows), Is.EqualTo((7, 3)), "20 cards: 7 + 7 + 6 (bigger cards than 5 x 4).");
+            if (count == 24) Assert.That((layout.Columns, layout.Rows), Is.EqualTo((8, 3)), "24 cards: 8 x 3 (bigger cards than 6 x 4).");
             Assert.That(layout.ScaledCell.x / layout.ScaledCell.y, Is.EqualTo(cell.x / cell.y).Within(.001f), "Card proportions are kept.");
             Assert.That(layout.Rows, Is.LessThanOrEqualTo(3));
             var rects = Enumerable.Range(0, count).Select(i => new Rect(layout.Position(i) - layout.ScaledCell * .5f, layout.ScaledCell)).ToArray();
@@ -552,7 +560,8 @@ namespace Memora.Tests
                 Assert.That(row.Min(rect => rect.xMin) + row.Max(rect => rect.xMax), Is.EqualTo(0f).Within(.01f));
         }
 
-        [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(12)] [TestCase(13)] [TestCase(16)] [TestCase(17)]
+        [TestCase(8)] [TestCase(9)] [TestCase(10)] [TestCase(12)] [TestCase(13)] [TestCase(14)] [TestCase(16)] [TestCase(17)]
+        [TestCase(18)] [TestCase(20)] [TestCase(24)]
         public void ChallengePanelUsesMostOfTheScreenBelowTheHud(int count)
         {
             MemoryGridLayout grid = MemoryGridLayout.Compute(count, new Vector2(192f, 214f), 20f, ChallengePanelLayout.MaxGridArea, ChallengePanelLayout.MaxCardScale);
@@ -563,7 +572,7 @@ namespace Memora.Tests
             Assert.That(rect.yMax, Is.LessThanOrEqualTo(ChallengePanelLayout.HudBottom - ChallengePanelLayout.HudGap + .01f), "Never under the HUD.");
             Assert.That(rect.yMin, Is.GreaterThanOrEqualTo(-ChallengePanelLayout.ContentHeight * .5f), "Never past the bottom edge.");
             Assert.That(Mathf.Abs(rect.xMin), Is.LessThanOrEqualTo(ChallengePanelLayout.ContentWidth * .5f));
-            Assert.That(rect.width / ChallengePanelLayout.ContentWidth, Is.InRange(.74f, .88f));
+            Assert.That(rect.width / ChallengePanelLayout.ContentWidth, Is.InRange(.74f, .91f), "The widest panel (24 cards) still leaves air on both sides.");
             Assert.That(rect.height / ChallengePanelLayout.ContentHeight, Is.InRange(.72f, .88f));
             // The grid stays clear of the header (top) and of the feedback strip (bottom).
             float gridTop = panel.GridCenter.y + grid.Size.y * .5f, gridBottom = panel.GridCenter.y - grid.Size.y * .5f;
@@ -578,11 +587,14 @@ namespace Memora.Tests
             Assert.That(BoardJourney.PairCountFor(1) * 2, Is.EqualTo(8));
             Assert.That(BoardJourney.PairCountFor(6) * 2, Is.EqualTo(12));
             Assert.That(BoardJourney.PairCountFor(11) * 2, Is.EqualTo(16));
-            Assert.That(BoardJourney.MaxPairCount, Is.EqualTo(8));
+            Assert.That(BoardJourney.MaxPairCount, Is.EqualTo(11), "Difícil, phase 3.");
             CardData[] pool = AssetDatabase.FindAssets("t:CardData", new[] { "Assets/ScriptableObjects/Gameplay" })
                 .Select(guid => AssetDatabase.LoadAssetAtPath<CardData>(AssetDatabase.GUIDToAssetPath(guid))).ToArray();
             var pairs = pool.GroupBy(card => card.AssociationId).ToArray();
-            Assert.That(pairs.Length, Is.GreaterThanOrEqualTo(BoardJourney.MaxPairCount), "Enough different pairs for 8-pair challenges.");
+            // The phase 2-3 pool (9 pairs) covers Fácil, Médio and Difícil phase 2; Difícil phase 3 (11 pairs) is
+            // dealt from the educational bank instead (see EducationalCardsTests).
+            Assert.That(pairs.Length, Is.GreaterThanOrEqualTo(BoardJourney.PairCountFor(15, GameDifficulty.Medium)), "Enough different pairs for 8-pair challenges.");
+            Assert.That(pairs.Length, Is.GreaterThanOrEqualTo(BoardJourney.PairCountFor(6, GameDifficulty.Hard)), "Enough for Difícil, phase 2 (9 pairs).");
             Assert.That(pairs.All(pair => pair.Count() == 2), Is.True, "Exactly two copies of each pair.");
         }
 
