@@ -12,7 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9f92d94c12824a90ac47a4ffd189d660, type: 3}
   m_Name: MenuPanelArt
   m_EditorClassIdentifier: Memora.Runtime::Memora.UI.MenuPanelArt
-  panel: {fileID: 21300000, guid: d21a656ee77b416983e37eab13052024, type: 3}
+  panel: {fileID: 21300000, guid: 98b183a1b8fe4350a2d079df4208c61f, type: 3}
+  topOrnament: {fileID: 21300000, guid: ae6fc0e69fbc4c0dbfb4a49b10e6c0a3, type: 3}
   panelDepth: {fileID: 21300000, guid: a0dc620c44e84a91b1a621abff0ade98, type: 3}
   newGameButton: {fileID: 21300000, guid: 679e6ed4e5194b9884a6adc449d3eefd, type: 3}
   continueButton: {fileID: 21300000, guid: fd0541fed2854de994db90dcf16dcf39, type: 3}

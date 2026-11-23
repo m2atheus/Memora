@@ -26,6 +26,10 @@ MonoBehaviour:
   starWhite: {fileID: 21300000, guid: ed3bc6023875aba4888a4243f7ebdae2, type: 3}
   rays: {fileID: 21300000, guid: db58a6d7a57f7304db84628600c73ffc, type: 3}
   cardBackEmblem: {fileID: 21300000, guid: b3c7b35637d447189bbd66af5f38a0d0, type: 3}
+  hudPauseButton: {fileID: 21300000, guid: 8f96fe216a254acc9890fa9c1db1c2d0, type: 3}
+  hudPauseButtonGlow: {fileID: 21300000, guid: 8f13248d58f04681b703997e680de20c, type: 3}
+  pauseBushLeft: {fileID: 21300000, guid: 30f66cf38dc94cfcb2a8b06e03c0402e, type: 3}
+  pauseBushRight: {fileID: 21300000, guid: 9809cbf94c4c4cf086225e9463adbbc1, type: 3}
   menuPanelArt: {fileID: 11400000, guid: da54ff2d6a5e4750bd6bd29cf3342fdb, type: 2}
   menuGreen: {fileID: -5546615125882483796, guid: 5401fabee4d85534ca9cfb248a0bd03d, type: 3}
   menuBlue: {fileID: 2602481105238597436, guid: b39f0965a1880fd42b2c43aed403dce3, type: 3}

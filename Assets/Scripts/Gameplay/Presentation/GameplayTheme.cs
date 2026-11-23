@@ -31,6 +31,18 @@ namespace Memora.Gameplay
         [Tooltip("Emblema \"Memória em Equipe\" (cartas e título) desenhado no verso de todas as cartas do desafio.")]
         public Sprite cardBackEmblem;
 
+        [Header("HUD da partida")]
+        [Tooltip("Botão \"Pausa\" completo (fundo, contorno, brilho, ícone e texto no próprio PNG). Mantém a proporção.")]
+        public Sprite hudPauseButton;
+        [Tooltip("Silhueta branca do botão \"Pausa\" (mesmo alfa), sobreposta com opacidade baixa no hover para clarear.")]
+        public Sprite hudPauseButtonGlow;
+
+        [Header("Menu de pausa")]
+        [Tooltip("Arbusto do canto inferior esquerdo do cartão de pausa (o mesmo do painel \"Vamos jogar?\").")]
+        public Sprite pauseBushLeft;
+        [Tooltip("Arbusto do canto inferior direito do cartão de pausa (o mesmo do painel \"Vamos jogar?\").")]
+        public Sprite pauseBushRight;
+
         [Header("Menu principal")]
         [Tooltip("Arte do painel \"Vamos jogar?\" (painel, botões e ícones recortados da referência aprovada).")]
         public Memora.UI.MenuPanelArt menuPanelArt;

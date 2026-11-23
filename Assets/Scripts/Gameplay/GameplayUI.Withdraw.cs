@@ -18,8 +18,8 @@ namespace Memora.Gameplay
     ///     │             little yellow burst on each side
     ///     ├ Question ─ "Tem certeza que deseja desistir da partida?" (navy, two lines, a burst on each side)
     ///     ├ Consequence ─ pale-pink capsule with what happens next (dynamic: who wins, the others go on, solo ends)
-    ///     └ CancelWithdrawButton "Cancelar" (light blue, X) | ConfirmWithdrawButton "Desistir" (coral red, flag)
-    ///       ─ same size and construction as the pause menu buttons
+    ///     └ CancelWithdrawButton "Cancelar" (light blue, X) | ConfirmWithdrawButton "Desistir" (the pause menu's vivid
+    ///       red, flag, via StyleWithdrawButton) ─ same construction as the pause menu buttons
     ///
     /// Nothing changes until "Desistir" is pressed here; "Cancelar" just closes it and the pause menu is back.
     /// </summary>
@@ -123,8 +123,8 @@ namespace Memora.Gameplay
             float x = (ConfirmButtonWidth + ConfirmButtonGap) * .5f, y = top - buttonsCenter;
             StyleLayeredButton(confirmCancel, panel, new Vector2(-x, y), size, "Cancelar", CelebrationSprites.Close, new Color32(52, 120, 222, 255),
                 new Color32(230, 241, 255, 255), false, ConfirmNavy, null, new Color32(31, 63, 143, 255), new Color32(157, 185, 232, 255), 32f);
-            StyleLayeredButton(confirmAccept, panel, new Vector2(x, y), size, "Desistir", CelebrationSprites.Flag, new Color32(196, 52, 52, 255),
-                new Color32(244, 92, 88, 255), true, Color.white, new Color32(140, 28, 28, 255), Color.white, new Color(1f, 1f, 1f, .55f), 32f);
+            // Same red, edge, glow, text and states as the pause menu's "Desistir" (one shared style).
+            StyleWithdrawButton(confirmAccept, panel, new Vector2(x, y), size);
 
             // Inactive before the animator is configured, so it fades and pops in like the other modals. The medallion
             // rises above the panel, so the whole card sits a little lower to stay centred.

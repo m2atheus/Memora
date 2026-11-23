@@ -33,6 +33,8 @@ namespace Memora.Gameplay
         private static readonly Color HudNavy = new Color32(22, 52, 120, 255);
         private static readonly Color HudCream = new Color32(255, 250, 238, 255);
         private static readonly Color HudCreamEdge = new Color32(226, 213, 184, 255);
+        /// <summary>Opacity of every HUD drop shadow (pills and the pause button alike).</summary>
+        private const float HudShadowAlpha = .22f;
 
         private Image hudPlayerEdge, hudPlayerFill, hudAvatarRing, turnPill;
         private RectTransform hudAvatar;
@@ -91,8 +93,9 @@ namespace Memora.Gameplay
             RectTransform pill = NewRect(name, parent, Vector2.zero, new Vector2(width, height));
             Fixed(pill.gameObject, width, height);
             float radius = height * .5f;
-            // A short, light shadow (tinted, never a grey band) and a slightly thicker bottom lip for depth.
-            Layer("Shadow", pill, CelebrationSprites.SoftShadow, new Color(.04f, .12f, .32f, .2f), -7f, new Vector2(0f, -4f), 1.4f);
+            // A light shadow in the pill's own rounded shape (navy, never a grey band; the old rectangular-core shadow
+            // showed little square tips under the round corners) and a slightly thicker bottom lip for depth.
+            RoundedShadow("Shadow", pill, 0f, radius, ShadowNavy, HudShadowAlpha, new Vector2(0f, -3f));
             edgeImage = Layer("Edge", pill, CelebrationSprites.Rounded, edge, 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(radius));
             fillImage = Layer("Fill", pill, gradient ? CelebrationSprites.RoundedGradient : CelebrationSprites.Rounded, fill, 3.5f, new Vector2(0f, .75f),
                 CelebrationSprites.CornerMultiplier(radius - 3.5f));
@@ -212,61 +215,131 @@ namespace Memora.Gameplay
         private const float TeamPortraitArea = 160f;
 
         /// <summary>
-        /// Blue pause pill with the same height as the information pieces: dark-blue edge, vibrant gradient fill, a
-        /// gloss, a white pause glyph and "Pausa". The click still raises the existing PauseRequested.
+        /// Blue pause pill with the same height and the same construction as the information pieces (soft shadow, edge,
+        /// gradient fill, gloss): a thin dark-blue edge, a fine light-blue inner highlight, a vibrant blue gradient, the
+        /// white pause glyph and "Pausa" centred together as one group. The click still raises PauseRequested.
         /// </summary>
         private void BuildPauseButton(RectTransform hud, float height)
         {
+            if (theme != null && theme.hudPauseButton != null) { BuildPauseButtonArt(hud, height, theme.hudPauseButton, theme.hudPauseButtonGlow); return; }
             var pauseRect = (RectTransform)pauseButton.transform;
             pauseRect.SetParent(hud, false);
             pauseRect.SetAsLastSibling();
             Fixed(pauseButton.gameObject, HudPauseWidth, height);
             foreach (Shadow effect in pauseButton.GetComponents<Shadow>()) Destroy(effect);
             float radius = height * .5f;
-            // Contrast against the blue sky: the pill sits on a white rim (like the avatar frame), with a dark-blue edge
-            // inside it, a brighter blue gradient and a soft shadow underneath. The button's own image stays
-            // transparent: it only keeps the click area (and the HUD height), so the shadow can be drawn behind.
+            // The button's own image stays transparent: it only keeps the click area (and the HUD height), so the
+            // shadow can be drawn behind. No white rim any more: the dark edge and the shadow separate it from the sky,
+            // like the cream pills next to it.
             Image pauseImage = pauseButton.GetComponent<Image>();
-            pauseImage.sprite = CelebrationSprites.Rounded; pauseImage.type = Image.Type.Sliced; pauseImage.preserveAspect = false;
-            pauseImage.pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(radius);
+            pauseImage.sprite = null; pauseImage.type = Image.Type.Simple; pauseImage.preserveAspect = false;
             pauseImage.color = new Color(1f, 1f, 1f, 0f);
             pauseImage.raycastTarget = true;
-            Image shadow = Layer("Shadow", pauseRect, CelebrationSprites.SoftShadow, new Color(.02f, .1f, .3f, .3f), -7f, new Vector2(0f, -4f), 1.4f);
-            Image rim = Layer("Rim", pauseRect, CelebrationSprites.Rounded, Color.white, 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(radius));
-            Image edge = Layer("Edge", pauseRect, CelebrationSprites.Rounded, new Color32(18, 64, 158, 255), 3f, Vector2.zero, CelebrationSprites.CornerMultiplier(radius - 3f));
-            Image fill = Layer("Fill", pauseRect, CelebrationSprites.RoundedGradient, new Color32(72, 160, 255, 255), 6f, new Vector2(0f, 1f), CelebrationSprites.CornerMultiplier(radius - 6f));
-            Image gloss = Layer("Gloss", pauseRect, CelebrationSprites.RoundedGloss, Color.white, 6f, new Vector2(0f, 1f), CelebrationSprites.CornerMultiplier(radius - 6f));
-            gloss.color = new Color(1f, 1f, 1f, .8f);
-            Image[] layers = { shadow, rim, edge, fill, gloss };
+            const float edgeWidth = 3f, highlightWidth = 1.5f, inner = edgeWidth + highlightWidth;
+            // The same shadow as the HUD pills: navy, in the pill's own rounded shape. The old one used SoftShadow, whose
+            // square core (134×18 here) reached 9 units past the corner arcs and showed as a dark tip under the bottom
+            // corners (visible on the right, where no pill sits next to it).
+            Image shadow = RoundedShadow("Shadow", pauseRect, 0f, radius, ShadowNavy, HudShadowAlpha, new Vector2(0f, -3f));
+            Image edge = Layer("Edge", pauseRect, CelebrationSprites.Rounded, new Color32(20, 66, 160, 255), 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(radius));
+            Image highlight = Layer("Highlight", pauseRect, CelebrationSprites.Rounded, new Color32(150, 204, 255, 255), edgeWidth, Vector2.zero,
+                CelebrationSprites.CornerMultiplier(radius - edgeWidth));
+            Image fill = Layer("Fill", pauseRect, CelebrationSprites.RoundedGradient, new Color32(64, 150, 255, 255), inner, Vector2.zero,
+                CelebrationSprites.CornerMultiplier(radius - inner));
+            Image gloss = Layer("Gloss", pauseRect, CelebrationSprites.RoundedGloss, Color.white, inner, Vector2.zero, CelebrationSprites.CornerMultiplier(radius - inner));
+            gloss.color = new Color(1f, 1f, 1f, .7f);
+            Image[] layers = { shadow, edge, highlight, fill, gloss };
             for (int i = 0; i < layers.Length; i++) layers[i].transform.SetSiblingIndex(i);
-            // Icon | divider | label, centred together with even gaps.
-            for (int i = 0; i < 2; i++)
-            {
-                Image glyph = Panel("PauseGlyph" + i, pauseRect, new Vector2(-62f + i * 14f, 2f), new Vector2(9f, 28f), Color.white);
-                glyph.sprite = CelebrationSprites.Rounded; glyph.type = Image.Type.Sliced;
-                glyph.pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(4.5f);
-            }
-            Image divider = Panel("Divider", pauseRect, new Vector2(-34f, 2f), new Vector2(2.5f, 36f), new Color(1f, 1f, 1f, .5f));
-            divider.sprite = null; divider.type = Image.Type.Simple;
+
+            // Glyph + label centred as one group with 16 units of air between them (no divider: it crowded the pill).
+            const float barWidth = 8f, barHeight = 26f, barGap = 6f, groupGap = 16f, fontSize = 30f;
+            const float glyphWidth = 2f * barWidth + barGap;
             TMP_Text pauseLabel = pauseButton.GetComponentInChildren<TMP_Text>(true);
+            float labelWidth = 88f;
             if (pauseLabel != null)
             {
                 pauseLabel.text = "Pausa";
-                Place(pauseLabel.rectTransform, pauseRect, new Vector2(24f, 3f), new Vector2(100f, 44f));
-                Style(pauseLabel, titleFont, 31f, Color.white, TextAlignmentOptions.Center);
+                Style(pauseLabel, titleFont, fontSize, Color.white, TextAlignmentOptions.Center);
                 pauseLabel.textWrappingMode = TextWrappingModes.NoWrap;
+                labelWidth = Mathf.Min(HudPauseWidth - 2f * 28f - glyphWidth - groupGap, pauseLabel.GetPreferredValues("Pausa").x);
+            }
+            float groupLeft = -(glyphWidth + groupGap + labelWidth) * .5f;
+            for (int i = 0; i < 2; i++)
+            {
+                Image glyph = Panel("PauseGlyph" + i, pauseRect, new Vector2(groupLeft + barWidth * .5f + i * (barWidth + barGap), 1f),
+                    new Vector2(barWidth, barHeight), Color.white);
+                glyph.sprite = CelebrationSprites.Rounded; glyph.type = Image.Type.Sliced;
+                glyph.pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(barWidth * .5f);
+            }
+            if (pauseLabel != null)
+            {
+                // A little extra box width so the outline is never clipped; the text stays centred on its own width.
+                Place(pauseLabel.rectTransform, pauseRect, new Vector2(groupLeft + glyphWidth + groupGap + labelWidth * .5f, 3f), new Vector2(labelWidth + 12f, 44f));
                 foreach (Shadow legacy in pauseLabel.GetComponents<Shadow>()) legacy.enabled = false;
-                Outline(pauseLabel, new Color32(14, 46, 120, 255), .22f);
+                Outline(pauseLabel, new Color32(16, 52, 132, 255), .2f);
                 pauseLabel.transform.SetAsLastSibling();
             }
             ColorBlock colors = pauseButton.colors;
-            colors.normalColor = colors.highlightedColor = colors.selectedColor = Color.white;
+            colors.normalColor = colors.selectedColor = Color.white;
+            colors.highlightedColor = ButtonHoverTint;
             colors.pressedColor = new Color(.85f, .89f, .95f); colors.disabledColor = new Color(.75f, .78f, .84f, 1f);
             colors.colorMultiplier = 1f; colors.fadeDuration = .08f;
             pauseButton.colors = colors;
             pauseButton.transition = Selectable.Transition.ColorTint;
             pauseButton.targetGraphic = fill;
             if (pauseButton.GetComponent<MenuButtonFeedback>() == null) pauseButton.gameObject.AddComponent<MenuButtonFeedback>();
+        }
+
+        /// <summary>
+        /// The HUD "Pausa" from its finished artwork (<see cref="GameplayTheme.hudPauseButton"/>: background, outline,
+        /// gloss, glyph and text are all in the PNG). The button's own Image shows it as a Simple sprite with preserved
+        /// aspect, as tall as the HUD and as wide as its proportions ask, at the right end of the row. Nothing is drawn
+        /// on top of it except the hover light (a white silhouette of the same artwork, invisible at rest). The scene's
+        /// label is hidden (the text is in the art); the Button, its click and PauseRequested are untouched. Hover and
+        /// press: <see cref="HudButtonAnimator"/> (uniform scale + light, unscaled time), the press also darkens the art
+        /// a touch through the Button's colour tint.
+        /// </summary>
+        private void BuildPauseButtonArt(RectTransform hud, float height, Sprite art, Sprite glow)
+        {
+            var pauseRect = (RectTransform)pauseButton.transform;
+            pauseRect.SetParent(hud, false);
+            pauseRect.SetAsLastSibling();
+            pauseRect.localScale = Vector3.one;
+            float width = height * art.rect.width / art.rect.height;
+            Fixed(pauseButton.gameObject, width, height);
+            // No flat uGUI shadow/outline copies of the artwork (they caused doubled edges before).
+            foreach (Shadow effect in pauseButton.GetComponents<Shadow>()) Destroy(effect);
+
+            Image image = pauseButton.GetComponent<Image>();
+            image.sprite = art; image.type = Image.Type.Simple; image.preserveAspect = true;
+            image.useSpriteMesh = false;
+            image.color = Color.white; image.raycastTarget = true;
+
+            // The text and the glyph are part of the art: the scene's label would duplicate them.
+            TMP_Text label = pauseButton.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.gameObject.SetActive(false);
+
+            Image light = null;
+            if (glow != null)
+            {
+                light = Layer("HoverLight", pauseRect, glow, Color.white, 0f, Vector2.zero, 1f);
+                light.type = Image.Type.Simple; light.preserveAspect = true;
+            }
+
+            ColorBlock colors = pauseButton.colors;
+            colors.normalColor = colors.highlightedColor = colors.selectedColor = Color.white;
+            colors.pressedColor = new Color(.9f, .93f, .97f);
+            colors.disabledColor = new Color(.75f, .78f, .84f, 1f);
+            colors.colorMultiplier = 1f; colors.fadeDuration = .08f;
+            pauseButton.colors = colors;
+            pauseButton.transition = Selectable.Transition.ColorTint;
+            pauseButton.targetGraphic = image;
+
+            // One animation only: the HUD animator replaces the generic menu feedback (both scale the transform).
+            if (pauseButton.TryGetComponent(out MenuButtonFeedback feedback)) Destroy(feedback);
+            if (pauseButton.TryGetComponent(out Animator animator)) animator.enabled = false;
+            HudButtonAnimator hover = pauseButton.GetComponent<HudButtonAnimator>();
+            if (hover == null) hover = pauseButton.gameObject.AddComponent<HudButtonAnimator>();
+            hover.Configure(light);
         }
 
         // =====================================================================================================

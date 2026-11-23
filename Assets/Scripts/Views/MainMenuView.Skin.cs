@@ -48,6 +48,12 @@ namespace Memora.Views
         private static readonly MenuButtonLayout ExitLayout = new MenuButtonLayout(new Vector2(.5f, -236.5f),
             new Vector2(18f, 6.5f), new Vector2(220f, 60f), new Vector2(-158.5f, 4f), new Color32(16, 45, 120, 255), Color.clear);
         private static readonly Vector2 SparkleOffset = new Vector2(-136f, 59.5f);
+        /// <summary>
+        /// The three cards above the header (art.topOrnament, drawn at 2x): 360 x 140 units, centred on the title column
+        /// (4.5 right of the panel centre), its top 6 units above the panel's top edge. The cards rest on the header's
+        /// white rim, in front of it, so the blue band never covers them.
+        /// </summary>
+        private static readonly Vector2 OrnamentPosition = new Vector2(4.5f, 336.5f), OrnamentSize = new Vector2(360f, 140f);
         private const float ButtonFontSize = 54f;
 
         private static readonly Vector2 ConfirmSize = new Vector2(760f, 470f);
@@ -162,8 +168,9 @@ namespace Memora.Views
         }
 
         /// <summary>
-        /// "Vamos jogar?" panel as in the reference: the blue 3D edge behind, the panel artwork (cards on top, blue
-        /// header with sparkles, cream body, bushes), the title in white with a navy outline, the three capsule
+        /// "Vamos jogar?" panel as in the reference: the blue 3D edge behind, the panel artwork (blue header with a clean
+        /// top and sparkles, cream body, bushes), the three cards as a separate ornament resting on the header, the
+        /// title in white with a navy outline, the three capsule
         /// buttons with their icons, and the feedback line between the bushes. The player-count line is not shown.
         /// </summary>
         private void BuildMenuPanel(RectTransform card, MenuPanelArt art, TMP_FontAsset font)
@@ -179,6 +186,12 @@ namespace Memora.Views
 
             Image panel = UISkin.Picture("PanelArt", card, art.panel, Vector2.zero, art.panel.rect.size);
             panel.transform.SetAsFirstSibling();
+            // The cards are their own layer, in front of the panel (the header no longer hides their lower half).
+            if (art.topOrnament != null)
+            {
+                Image ornament = UISkin.Picture("TopOrnament", card, art.topOrnament, OrnamentPosition, OrnamentSize);
+                ornament.transform.SetSiblingIndex(panel.transform.GetSiblingIndex() + 1);
+            }
             Image depth = UISkin.Picture("PanelDepth", card, art.panelDepth, DepthOffset, art.panelDepth.rect.size);
             depth.color = DepthBlue;
             UISkin.AddShadow(depth, new Vector2(0f, -8f), .28f);

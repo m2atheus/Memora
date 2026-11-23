@@ -10,8 +10,11 @@ namespace Memora.UI
     [CreateAssetMenu(fileName = "MenuPanelArt", menuName = "Memora/Menu Panel Art")]
     public sealed class MenuPanelArt : ScriptableObject
     {
-        [Tooltip("Painel completo sem textos nem botões: cartas no topo, cabeçalho azul, corpo creme e arbustos.")]
+        [Tooltip("Painel sem textos nem botões: cabeçalho azul (topo limpo, sem as cartas), corpo creme e arbustos.")]
         public Sprite panel;
+        [Tooltip("Ornamento do topo: as três cartas inteiras (amarela, azul com \"?\", rosa), apoiadas sobre o cabeçalho, " +
+                 "à frente dele. Separado do painel para que a faixa azul nunca corte as cartas.")]
+        public Sprite topOrnament;
         [Tooltip("Silhueta branca do painel, tingida de azul atrás dele para a borda 3D (direita e base).")]
         public Sprite panelDepth;
         public Sprite newGameButton;

@@ -632,6 +632,9 @@ namespace Memora.Tests
             Assert.That(session.Game.PlacementOf(ids[3]), Is.EqualTo(1));
             Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[3], names[0], names[1], names[2] }), "Winner first, then who withdrew.");
             Assert.That(controller.UI.CompletionPlacements, Is.EqualTo(new[] { 1, 0, 0, 0 }), "0 = Desistiu.");
+            Assert.That(controller.UI.CompletionMessageText, Is.EqualTo("Parabéns, <b>" + names[3] + "</b>! Você venceu a partida!"));
+            Assert.That(controller.UI.CompletionCaptionText, Does.Contain("Vitória por desistência").And.Not.Contain("último"),
+                "A win by withdrawal, never \"last\".");
             SaveData saved = session.Saves.Load().Data;
             Assert.That(saved.checkpoint, Is.EqualTo("board-finished"));
             Assert.That(saved.lastStanding, Is.EqualTo(ids[3]));

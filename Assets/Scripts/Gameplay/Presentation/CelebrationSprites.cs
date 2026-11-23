@@ -26,9 +26,13 @@ namespace Memora.Gameplay
         /// <summary>pixelsPerUnitMultiplier giving a corner radius of <paramref name="radius"/> UI units.</summary>
         public static float CornerMultiplier(float radius) => CornerPixels / Mathf.Max(1f, radius);
 
+        /// <summary>Blur, in texture pixels, of <see cref="RoundedShadow"/> (around a 48 px corner).</summary>
+        public const float ShadowBlurPixels = 32f;
+        private const int ShadowSize = 2 * (int)(ShadowBlurPixels + CornerPixels) + 16;
+
         public static readonly string[] Names =
         {
-            "Rounded", "RoundedGradient", "RoundedGloss", "SoftShadow", "Trophy", "Laurel", "Sparkle", "Burst",
+            "Rounded", "RoundedGradient", "RoundedGloss", "SoftShadow", "RoundedShadow", "RoundedRing6", "Trophy", "Laurel", "Sparkle", "Burst",
             "Medal1", "Medal2", "Medal3", "Medal4", "WithdrawnBadge", "Sunburst", "Rays", "House", "Play", "Save", "Flag", "Close"
         };
 
@@ -41,6 +45,26 @@ namespace Memora.Gameplay
         public static Sprite RoundedGloss => Get("RoundedGloss");
         /// <summary>Blurred rounded rectangle for drop shadows (draw it larger than its owner, tinted dark).</summary>
         public static Sprite SoftShadow => Get("SoftShadow");
+        /// <summary>
+        /// Drop shadow in the SAME rounded shape as <see cref="Rounded"/> (48 px corner), blurred by
+        /// <see cref="ShadowBlurPixels"/>. Drawn with the owner's <see cref="CornerMultiplier"/> and grown by
+        /// <see cref="ShadowMargin"/>, it follows the owner's corners exactly (no square shadow corners poking out).
+        /// </summary>
+        public static Sprite RoundedShadow => Get("RoundedShadow");
+        /// <summary>How far (UI units) a <see cref="RoundedShadow"/> extends around an owner of corner radius <paramref name="radius"/>.</summary>
+        public static float ShadowMargin(float radius) => ShadowBlurPixels / CornerMultiplier(radius);
+
+        /// <summary>
+        /// Rounded OUTLINE (transparent inside, white, tinted by Image.color), 9-sliced like <see cref="Rounded"/>: a
+        /// uniform stroke of <paramref name="stroke"/> UI units at corner radius <paramref name="radius"/>, inner and
+        /// outer contours concentric. Drawn on top of a body, it hides the body's own edge, so there is a single clean
+        /// anti-aliased edge on each side. Sprites are cached per stroke (half-pixel steps).
+        /// </summary>
+        public static Sprite RoundedRing(float radius, float stroke)
+        {
+            float pixels = Mathf.Clamp(Mathf.Round(stroke * CornerMultiplier(radius) * 2f) * .5f, 1f, CornerPixels - 1f);
+            return Get("RoundedRing" + pixels.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+        }
         public static Sprite Trophy => Get("Trophy");
         /// <summary>Right-hand laurel branch (mirror it with a negative X scale for the left one).</summary>
         public static Sprite Laurel => Get("Laurel");
@@ -67,6 +91,7 @@ namespace Memora.Gameplay
             Texture2D texture = Render(name, false);
             Vector4 border = IsSliced(name) ? new Vector4(CornerPixels, CornerPixels, CornerPixels, CornerPixels) : Vector4.zero;
             if (name == "SoftShadow") border = new Vector4(56f, 56f, 56f, 56f);
+            if (name == "RoundedShadow") border = Vector4.one * (ShadowBlurPixels + CornerPixels);
             sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect, border);
             sprite.name = "EndGame" + name;
             sprite.hideFlags = HideFlags.HideAndDontSave;
@@ -101,7 +126,12 @@ namespace Memora.Gameplay
                 case "Medal2": return Draw(name, 160, 208, readable, p => MedalPixel(p, 2));
                 case "Medal3": return Draw(name, 160, 208, readable, p => MedalPixel(p, 3));
                 case "Medal4": return Draw(name, 160, 208, readable, p => MedalPixel(p, 4));
-                default: throw new ArgumentException("Unknown end-game sprite: " + name, nameof(name));
+                case "RoundedShadow": return Draw(name, ShadowSize, ShadowSize, readable, RoundedShadowPixel);
+                default:
+                    if (name.StartsWith("RoundedRing") && float.TryParse(name.Substring("RoundedRing".Length),
+                            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float stroke))
+                        return Draw(name, SliceSize, SliceSize, readable, p => RoundedRingPixel(p, stroke));
+                    throw new ArgumentException("Unknown end-game sprite: " + name, nameof(name));
             }
         }
 
@@ -144,6 +174,28 @@ namespace Memora.Gameplay
             Vector2 inner = new Vector2(Mathf.Clamp(p.x, 56f, 72f), Mathf.Clamp(p.y, 56f, 72f));
             float a = 1f - Ramp(8f, 56f, Vector2.Distance(p, inner));
             return new Color(1f, 1f, 1f, a * a);
+        }
+
+        /// <summary>
+        /// Uniform stroke between the 48 px rounded square and the same square shrunk by <paramref name="stroke"/>
+        /// (concentric corners), each edge anti-aliased over one pixel; fully transparent inside and outside.
+        /// </summary>
+        private static Color RoundedRingPixel(Vector2 p, float stroke)
+        {
+            float d = RoundedDistance(p, 0f);
+            return White(Mathf.Min(Mathf.Clamp01(.5f - d), Mathf.Clamp01(.5f + d + stroke)));
+        }
+
+        /// <summary>
+        /// The 48 px rounded square (same shape as Rounded) centred in a larger texture, opaque inside and falling
+        /// smoothly to zero over <see cref="ShadowBlurPixels"/> outside its edge: a soft shadow with round corners.
+        /// </summary>
+        private static Color RoundedShadowPixel(Vector2 p)
+        {
+            float half = ShadowSize * .5f - ShadowBlurPixels;
+            float d = Box(p - new Vector2(ShadowSize * .5f, ShadowSize * .5f), new Vector2(half, half), CornerPixels);
+            float a = 1f - Ramp(-10f, ShadowBlurPixels, d);
+            return White(a * a);
         }
 
         /// <summary>GLSL-style smoothstep: 0 at <paramref name="edge0"/>, 1 at <paramref name="edge1"/>, smooth between.</summary>

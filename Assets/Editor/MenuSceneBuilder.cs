@@ -63,14 +63,15 @@ namespace Memora.Editor
             CreateMainMenu();
             CreateSetup();
             CreateGameplay();
-            var scenes = new List<EditorBuildSettingsScene>
-            {
-                new EditorBuildSettingsScene(MainPath, true),
-                new EditorBuildSettingsScene(SetupPath, true),
-                new EditorBuildSettingsScene(GameplayPath, true)
-            };
+            // The institutional splash (when present) stays the first scene: it is what the executable opens.
+            const string SplashPath = "Assets/Scenes/InstitutionalSplash.unity";
+            var scenes = new List<EditorBuildSettingsScene>();
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(SplashPath) != null) scenes.Add(new EditorBuildSettingsScene(SplashPath, true));
+            scenes.Add(new EditorBuildSettingsScene(MainPath, true));
+            scenes.Add(new EditorBuildSettingsScene(SetupPath, true));
+            scenes.Add(new EditorBuildSettingsScene(GameplayPath, true));
             foreach (EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
-                if (scene.path != MainPath && scene.path != SetupPath && scene.path != GameplayPath) scenes.Add(scene);
+                if (scene.path != SplashPath && scene.path != MainPath && scene.path != SetupPath && scene.path != GameplayPath) scenes.Add(scene);
             EditorBuildSettings.scenes = scenes.ToArray();
             AssetDatabase.SaveAssets();
             MenuVisualTheme.ApplyAll();

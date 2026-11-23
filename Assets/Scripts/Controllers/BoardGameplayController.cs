@@ -560,7 +560,7 @@ namespace Memora.Controllers
                     if (game.Journey.IsInRace(i) && game.Players.Players[i].Id != player.Id) other = game.Players.Players[i];
                 if (other == null) return "Ao desistir, a partida será encerrada.";
                 return game.Ranking.Count == 0
-                    ? $"<b>{other.DisplayName}</b> vence a partida como último jogador restante!"
+                    ? $"<b>{other.DisplayName}</b> vence a partida por desistência!"
                     : $"<b>{other.DisplayName}</b> fica em {GameplayUI.PlacementText(game.Ranking.Count + 1)} e a partida termina.";
             }
             if (racing <= 1) return "Você sairá da partida, e a classificação final será mostrada.";
@@ -603,10 +603,14 @@ namespace Memora.Controllers
             if (outcome.EndsMatch)
             {
                 transitioning = false;
+                // The player left in the race wins only when nobody had arrived before; otherwise they take the next
+                // placement (the final screen tells the same, see GameplayUI.DescribeEnd).
                 PlayerData last = game.LastStandingPlayer;
-                ui.SetRoundStatus(last != null ? "Último na partida!" : "Partida encerrada");
-                ui.SetBoardHint(last != null ? $"{quitter.DisplayName} desistiu. {last.DisplayName} é o último jogador na partida!"
-                    : $"{quitter.DisplayName} desistiu da partida.");
+                int lastPlacement = last != null ? game.PlacementOf(last.Id) : 0;
+                ui.SetRoundStatus(lastPlacement == 1 ? "Vitória por desistência!" : "Partida encerrada");
+                ui.SetBoardHint(last == null ? $"{quitter.DisplayName} desistiu da partida."
+                    : lastPlacement == 1 ? $"{quitter.DisplayName} desistiu. {last.DisplayName} venceu a partida!"
+                    : $"{quitter.DisplayName} desistiu. {last.DisplayName} fica em {GameplayUI.PlacementText(lastPlacement)} e a partida termina.");
                 yield return WaitWhilePlayingOrFinished(.7f);
                 ShowFinalResults();
                 yield break;

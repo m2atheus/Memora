@@ -40,6 +40,33 @@ namespace Memora.Gameplay
         public IReadOnlyList<int> CompletionPlacements => shownPlacements;
         public string CompletionTitleText => completionTitle != null ? completionTitle.text : string.Empty;
         public string CompletionMessageText => completionMessage != null ? completionMessage.text : string.Empty;
+        /// <summary>Caption of the winner card ("1º lugar • Primeiro a chegar!", "Desafio concluído!", ...).</summary>
+        public string CompletionCaptionText => cardCaption != null ? cardCaption.text : string.Empty;
+
+        /// <summary>Why the match ended, decided once from the real result (see <see cref="DescribeEnd"/>).</summary>
+        public enum EndKind
+        {
+            /// <summary>Nobody was placed (a solo match that was given up).</summary>
+            GivenUp,
+            /// <summary>One player, who completed the path.</summary>
+            Solo,
+            /// <summary>Every other player withdrew before anyone arrived: the one left wins (1st place).</summary>
+            WonByWithdrawal,
+            /// <summary>Every player arrived.</summary>
+            AllArrived,
+            /// <summary>Some players withdrew; everyone else arrived.</summary>
+            ArrivedWithWithdrawals,
+            /// <summary>Someone arrived first; later the others withdrew and the one left took the next placement.</summary>
+            FirstArrivedOthersWithdrew
+        }
+
+        /// <summary>The texts of the final screen for one result: the sentence under the title and the winner card's caption.</summary>
+        public readonly struct EndOutcome
+        {
+            public readonly EndKind Kind;
+            public readonly string Message, WinnerCaption;
+            public EndOutcome(EndKind kind, string message, string winnerCaption) { Kind = kind; Message = message; WinnerCaption = winnerCaption; }
+        }
 
         // ---------- measures (1760 x 960 content units) ----------
         private const float EndWidth = 1100f, EndFrame = 12f, HeaderWidth = 760f, HeaderHeight = 108f;
@@ -176,10 +203,14 @@ namespace Memora.Gameplay
             }
             if (completionMessage != null)
             {
+                // 30 units of padding on each side inside the pill; one line at 28, and a long name may shrink it and
+                // wrap it onto a second line (both fit the pill) instead of running past its ends.
                 Place(completionMessage.rectTransform, messageRect, new Vector2(0f, 1f), new Vector2(MessageWidth - 60f, MessageHeight - 8f));
                 Style(completionMessage, bodyFont, 28f, EndNavy, TextAlignmentOptions.Center);
-                completionMessage.fontSizeMin = 21f;
-                completionMessage.textWrappingMode = TextWrappingModes.NoWrap;
+                completionMessage.fontSizeMin = 20f;
+                completionMessage.textWrappingMode = TextWrappingModes.Normal;
+                completionMessage.lineSpacing = -14f;
+                completionMessage.overflowMode = TextOverflowModes.Ellipsis;
                 completionMessage.richText = true;
             }
         }
@@ -253,6 +284,7 @@ namespace Memora.Gameplay
             cardName = Label("Name", cardRect, Vector2.zero, new Vector2(470f, 64f), 52f, titleFont, EndNavy, TextAlignmentOptions.MidlineLeft);
             cardName.textWrappingMode = TextWrappingModes.NoWrap;
             cardName.fontSizeMin = 32f;
+            cardName.overflowMode = TextOverflowModes.Ellipsis;
             cardCaption = Label("Caption", cardRect, Vector2.zero, new Vector2(470f, 40f), 28f, bodyFont, new Color32(48, 70, 128, 255), TextAlignmentOptions.MidlineLeft);
             cardCaption.richText = true;
             cardCaption.textWrappingMode = TextWrappingModes.NoWrap;
@@ -279,6 +311,7 @@ namespace Memora.Gameplay
             row.name = Label("Name", row.root, Vector2.zero, new Vector2(400f, 46f), 30f, titleFont, EndNavy, TextAlignmentOptions.MidlineLeft);
             row.name.textWrappingMode = TextWrappingModes.NoWrap;
             row.name.fontSizeMin = 20f;
+            row.name.overflowMode = TextOverflowModes.Ellipsis;
             row.statusPill = Panel("Status", row.root, Vector2.zero, new Vector2(150f, 42f), new Color32(215, 223, 234, 255));
             row.statusPill.sprite = CelebrationSprites.Rounded;
             row.statusPill.type = Image.Type.Sliced;
@@ -389,20 +422,17 @@ namespace Memora.Gameplay
             shownPlacements.Clear();
             for (int i = 0; i < entries.Count; i++) { shownRanking.Add(entries[i].DisplayName); shownPlacements.Add(i < ranking.Count ? i + 1 : 0); }
 
-            bool solo = entries.Count == 1;
-            bool nobodyPlaced = ranking.Count == 0;
-            int lastPlacement = lastStanding != null ? IndexOf(ranking, lastStanding) + 1 : 0;
+            EndOutcome outcome = DescribeEnd(ranking, withdrawn, lastStanding);
+            bool solo = outcome.Kind == EndKind.Solo || (outcome.Kind == EndKind.GivenUp && entries.Count == 1);
+            bool nobodyPlaced = outcome.Kind == EndKind.GivenUp;
             if (completionTitle != null) completionTitle.text = "Fim de partida!";
-            if (completionMessage != null) completionMessage.text = EndMessage(entries[0], solo, nobodyPlaced, lastStanding, lastPlacement, withdrawn.Count);
+            if (completionMessage != null) completionMessage.text = outcome.Message;
             if (endPanel == null || cardRect == null) { ShowLegacyCompletion(entries, ranking.Count); return; }
 
             // Winner card (or, in a solo match that was given up, the player with the "desistiu" badge).
             PlayerData hero = entries[0];
             cardName.text = hero.DisplayName;
-            cardCaption.text = nobodyPlaced ? "Desistiu da partida"
-                : solo ? "Percurso completo • 15 de 15 casas"
-                : lastPlacement == 1 ? $"<b>{PlacementText(1)}</b> • Último na partida!"
-                : $"<b>{PlacementText(1)}</b> • Primeiro a chegar!";
+            cardCaption.text = outcome.WinnerCaption;
             cardPortrait.sprite = catalog.GetSprite(hero.CharacterId);
             cardPortrait.enabled = cardPortrait.sprite != null;
             cardPortrait.color = nobodyPlaced ? new Color(1f, 1f, 1f, .65f) : Color.white;
@@ -444,23 +474,45 @@ namespace Memora.Gameplay
 
         /// <summary>The sentence under the title for a result (placed players first, then who withdrew).</summary>
         public static string EndMessageFor(IReadOnlyList<PlayerData> ranking, IReadOnlyList<PlayerData> withdrawn, PlayerData lastStanding)
-        {
-            withdrawn = withdrawn ?? Array.Empty<PlayerData>();
-            PlayerData first = ranking.Count > 0 ? ranking[0] : withdrawn.Count > 0 ? withdrawn[0] : null;
-            if (first == null) return string.Empty;
-            int lastPlacement = lastStanding != null ? IndexOf(ranking, lastStanding) + 1 : 0;
-            return EndMessage(first, ranking.Count + withdrawn.Count == 1, ranking.Count == 0, lastStanding, lastPlacement, withdrawn.Count);
-        }
+            => DescribeEnd(ranking, withdrawn, lastStanding).Message;
 
-        /// <summary>The sentence under the title, chosen from how the match really ended.</summary>
-        private static string EndMessage(PlayerData first, bool solo, bool nobodyPlaced, PlayerData lastStanding, int lastPlacement, int withdrawnCount)
+        /// <summary>The winner card's caption for a result.</summary>
+        public static string EndCaptionFor(IReadOnlyList<PlayerData> ranking, IReadOnlyList<PlayerData> withdrawn, PlayerData lastStanding)
+            => DescribeEnd(ranking, withdrawn, lastStanding).WinnerCaption;
+
+        /// <summary>
+        /// THE single place that decides the final screen's texts, from the real result the rules produced (no ranking
+        /// of its own): <paramref name="ranking"/> = placed players in placement order (arrivals, and the last-standing
+        /// player at the placement the rules gave them), <paramref name="withdrawn"/> = who withdrew (never placed),
+        /// <paramref name="lastStanding"/> = the player classified because everyone else still racing withdrew.
+        ///   nobody placed                         → "Partida encerrada..."              / "Desistiu da partida"
+        ///   one player, path completed            → "Parabéns, X! Você completou..."    / "Desafio concluído!"
+        ///   last standing in 1st place            → "Parabéns, X! Você venceu a partida!" / "1º lugar • Vitória por desistência"
+        ///   someone arrived first, the rest quit  → "Parabéns, X! Você chegou em primeiro lugar!" / "1º lugar • Primeiro a chegar!"
+        ///   arrivals + withdrawals                → "Parabéns! Quem continuou concluiu a aventura!" / "1º lugar • Primeiro a chegar!"
+        ///   everyone arrived                      → "Parabéns! Todos concluíram a aventura!" / "1º lugar • Primeiro a chegar!"
+        /// Never "último" for a winner: a last-standing player only "wins by withdrawal" when nobody had arrived before.
+        /// </summary>
+        public static EndOutcome DescribeEnd(IReadOnlyList<PlayerData> ranking, IReadOnlyList<PlayerData> withdrawn, PlayerData lastStanding)
         {
-            if (nobodyPlaced) return "Partida encerrada. Que tal tentar de novo?";
-            if (solo) return $"Parabéns, <b>{first.DisplayName}</b>! Você completou o percurso!";
-            if (lastPlacement == 1) return $"<b>{lastStanding.DisplayName}</b> venceu: foi o último jogador restante na partida!";
-            if (lastPlacement > 1) return $"<b>{lastStanding.DisplayName}</b> foi o último na partida e ficou em {PlacementText(lastPlacement)}!";
-            if (withdrawnCount > 0) return "Parabéns! Quem continuou concluiu a aventura!";
-            return "Parabéns! Todos concluíram a aventura!";
+            ranking = ranking ?? Array.Empty<PlayerData>();
+            withdrawn = withdrawn ?? Array.Empty<PlayerData>();
+            if (ranking.Count == 0)
+                return withdrawn.Count == 0 ? new EndOutcome(EndKind.GivenUp, string.Empty, string.Empty)
+                    : new EndOutcome(EndKind.GivenUp, "Partida encerrada. Que tal tentar de novo?", "Desistiu da partida");
+            PlayerData first = ranking[0];
+            if (ranking.Count + withdrawn.Count == 1)
+                return new EndOutcome(EndKind.Solo, $"Parabéns, <b>{first.DisplayName}</b>! Você completou o percurso!", "Desafio concluído!");
+            int lastPlacement = lastStanding != null ? IndexOf(ranking, lastStanding) + 1 : 0;
+            if (lastPlacement == 1)
+                return new EndOutcome(EndKind.WonByWithdrawal, $"Parabéns, <b>{first.DisplayName}</b>! Você venceu a partida!",
+                    $"<b>{PlacementText(1)}</b> • Vitória por desistência");
+            string firstArrival = $"<b>{PlacementText(1)}</b> • Primeiro a chegar!";
+            if (lastPlacement > 1)
+                return new EndOutcome(EndKind.FirstArrivedOthersWithdrew, $"Parabéns, <b>{first.DisplayName}</b>! Você chegou em primeiro lugar!", firstArrival);
+            if (withdrawn.Count > 0)
+                return new EndOutcome(EndKind.ArrivedWithWithdrawals, "Parabéns! Quem continuou concluiu a aventura!", firstArrival);
+            return new EndOutcome(EndKind.AllArrived, "Parabéns! Todos concluíram a aventura!", firstArrival);
         }
 
         // =====================================================================================================
@@ -478,8 +530,14 @@ namespace Memora.Gameplay
             bool twoColumns = rest > 2;
             int perColumn = twoColumns ? (rest + 1) / 2 : rest;
             bool compact = count >= 4;
-            float headerCenter = 46f, messageCenter = 132f, boxTop = 196f;
-            float cardTop = compact ? 236f : 246f, cardHeight = compact ? 140f : 170f;
+            // Vertical rhythm (from the panel's top edge): header (its gold rim ends at 106), 16 units of air, the
+            // message pill (122..180), 16 units of air, the "Classificação final" pill (60 tall, centred on the box's
+            // top edge, so it starts at 196), then the box. The message used to start at 103, inside the header's rim
+            // and shadow; everything below moved down with it, and 6 players still fit 16:9 with the trophy (938/960).
+            const float headerCenter = 46f, headerBottom = headerCenter + HeaderHeight * .5f + 6f, sectionGap = 16f;
+            const float messageCenter = headerBottom + sectionGap + MessageHeight * .5f;
+            const float boxTop = messageCenter + MessageHeight * .5f + sectionGap + 30f;
+            float cardTop = boxTop + (compact ? 40f : 50f), cardHeight = compact ? 140f : 170f;
             // Two columns use almost the whole box (2 x 445 + 16 inside 940) so names keep a readable size.
             float rowWidth = twoColumns ? 445f : 800f, rowHeight = compact ? 62f : 74f, rowGap = compact ? 10f : 16f, columnGap = 16f;
             float rowsTop = cardTop + cardHeight + (compact ? 22f : 20f);
