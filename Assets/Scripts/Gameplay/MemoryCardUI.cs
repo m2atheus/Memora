@@ -12,7 +12,8 @@ namespace Memora.Gameplay
     /// Presentation of one memory card. Rules stay in MemorySession; this view adds an illustrated back and front,
     /// hover/press feedback, a lifted flip, a celebrated match and a gentle, non-punitive mismatch shake.
     /// A card can also be bound to a special card (a coloured face with an icon and the effect's name) or to an
-    /// empty card (a calm cream face with a small neutral cloud and "Nada aqui"). Both share the exact same back as
+    /// empty card (the theme's "Carta Vazia" art, or a calm cream face drawn with a small cloud and "Nada aqui" when the
+    /// theme has none). Both share the exact same back as
     /// every other card, so nothing gives them away while face down. All motion freezes while the game is paused.
     /// </summary>
     public sealed class MemoryCardUI : MonoBehaviour
@@ -48,6 +49,12 @@ namespace Memora.Gameplay
         private static readonly Color EmptyIcon = new Color32(178, 192, 210, 255);
         private static readonly Color EmptyInk = new Color32(132, 122, 104, 255);
         public const string EmptyCaption = "Nada aqui";
+        /// <summary>Text written on the "Carta Vazia" art (what an empty card shows when the theme has that art).</summary>
+        public const string EmptyArtCaption = "Carta Vazia";
+        /// <summary>Complete face of an empty card (theme), null for the face drawn in code.</summary>
+        private Sprite EmptyArt => theme != null ? theme.emptyCardArt : null;
+        /// <summary>A face-up empty card showing the "Carta Vazia" art.</summary>
+        public bool ShowsEmptyArt => IsEmpty && displayedFace && EmptyArt != null && artFace != null && artFace.gameObject.activeSelf;
         private const float EntranceSeconds = .34f;
         private float entranceDelay, entranceTime;
         /// <summary>Warm, friendly tint of a mismatch (never red): shown on the rim while the card shakes.</summary>
@@ -64,6 +71,26 @@ namespace Memora.Gameplay
         private const float NamePillHeight = 42f, NameMaxSize = 24f, NameMinSize = 16f;
         private TMP_Text nameLabel;
         private bool Illustrated => !IsExtra && model != null && model.Data.IllustratedFace;
+        /// <summary>Connection card: its picture is the whole face (own frame, illustration and name).</summary>
+        private bool FullArt => !IsExtra && model != null && model.Data.FullCardArt;
+        /// <summary>"Perguntas e Respostas" card: its illustration on top and its question or answer as text below.</summary>
+        private bool Quiz => !IsExtra && model != null && model.Data.Role != CardRole.None;
+        private Image quizWindow, quizPicture;
+        private TMP_Text quizText;
+        /// <summary>Question/answer text: bold body font, from a comfortable size down to a still readable minimum.</summary>
+        private const float QuizTextMax = 26f, QuizTextMin = 14f;
+        /// <summary>The question or answer text currently drawn on the face (empty when hidden).</summary>
+        public string QuizFaceText => quizText != null && quizText.gameObject.activeSelf ? quizText.text : string.Empty;
+        public bool ShowsQuizFace => quizWindow != null && quizWindow.gameObject.activeSelf;
+        /// <summary>
+        /// Box of a full-art face. A little wider than the card's 184x206 body (still inside the 212-unit grid pitch)
+        /// so the different proportions of the provided cards (0.89 to 1.01) all show at a similar size: taller cards
+        /// fill the height, squarer ones the width. The art keeps its aspect, never stretched, never cropped.
+        /// </summary>
+        public static readonly Vector2 FullArtBox = new Vector2(198f, 206f);
+        private Image artFace;
+        /// <summary>True while the face shows a full-art picture (no caption is drawn over it).</summary>
+        public bool ShowsFullArt => artFace != null && artFace.gameObject.activeSelf;
         public int Index { get; private set; }
         /// <summary>Flipping or still being dealt: clicks wait, so a card is never picked while it is tiny.</summary>
         public bool IsAnimating => flipTime > 0f || entranceTime > 0f;
@@ -78,7 +105,8 @@ namespace Memora.Gameplay
         public bool IsFaceUp => IsExtra ? extraFaceUp : model != null && model.IsFaceUp;
         private bool IsMatched => !IsExtra && model != null && model.IsMatched;
         /// <summary>The current name shown on the face (normal card name, empty caption or effect title).</summary>
-        public string FaceText => IsSpecial ? SpecialCardPresentation.Title(special) : IsEmpty ? EmptyCaption : model != null ? model.Data.DisplayName : string.Empty;
+        public string FaceText => IsSpecial ? SpecialCardPresentation.Title(special) : IsEmpty ? (EmptyArt != null ? EmptyArtCaption : EmptyCaption)
+            : model != null ? model.Data.DisplayName : string.Empty;
         public event Action<int> Clicked;
 
         private void Awake()
@@ -124,7 +152,7 @@ namespace Memora.Gameplay
                 wasMatched = true;
                 badge.gameObject.SetActive(true);
                 badge.transform.localScale = Vector3.one;
-                if (Illustrated) glow.color = MatchGlowGreen;
+                if (Illustrated || FullArt || Quiz) glow.color = MatchGlowGreen;
                 button.interactable = false;
             }
         }
@@ -274,7 +302,9 @@ namespace Memora.Gameplay
                 shakeTime = Mathf.Max(0f, shakeTime - dt);
                 float decay = shakeTime / .38f;
                 offset.x = Mathf.Sin((1f - decay) * Mathf.PI * 6f) * 7f * decay;
-                if (!IsMatched) surface.color = Color.Lerp(restRim, MismatchTint, Mathf.Clamp01(decay * 1.6f));
+                // A full-art card has no rim of its own to tint: the same warm colour glows softly around it instead.
+                if (!IsMatched && FullArt) glow.color = new Color(MismatchTint.r, MismatchTint.g, MismatchTint.b, .55f * Mathf.Clamp01(decay * 1.6f));
+                else if (!IsMatched) surface.color = Color.Lerp(restRim, MismatchTint, Mathf.Clamp01(decay * 1.6f));
             }
             visual.anchoredPosition = offset;
 
@@ -311,8 +341,8 @@ namespace Memora.Gameplay
         {
             badge.gameObject.SetActive(true);
             badge.transform.localScale = Vector3.zero;
-            // Educational pairs glow green ("pair found"); the other phases keep their golden glow.
-            if (Illustrated) glow.color = MatchGlowGreen;
+            // Educational and connection pairs glow green ("pair found"); the other phases keep their golden glow.
+            if (Illustrated || FullArt || Quiz) glow.color = MatchGlowGreen;
             UIEffects.Sparkles((RectTransform)transform, new Vector2(0f, 20f), theme != null ? theme.starSmall : null, 5, 24f, 95f);
         }
 
@@ -338,6 +368,10 @@ namespace Memora.Gameplay
             inner = Child("Inner", visual, rounded, Vector2.zero, visual.sizeDelta - new Vector2(14f, 14f), true);
             inner.transform.SetAsFirstSibling();
             BuildBack(rounded);
+            // Full-art face (connection cards): the provided card picture, above the back, below the found-pair badge.
+            artFace = Child("CardArt", visual, null, Vector2.zero, FullArtBox, false);
+            artFace.transform.SetSiblingIndex(backArt.transform.GetSiblingIndex() + 1);
+            artFace.gameObject.SetActive(false);
             // Special face: an icon disc in the effect's colour (hidden on normal cards and on every back).
             specialDisc = Child("SpecialDisc", visual, ProceduralSprites.Circle, new Vector2(0f, 22f), new Vector2(112f, 112f), false);
             specialDisc.transform.SetSiblingIndex(2);
@@ -345,9 +379,75 @@ namespace Memora.Gameplay
             namePill = Child("NamePill", visual, rounded, NamePillPosition, new Vector2(156f, NamePillHeight), true);
             namePill.transform.SetSiblingIndex(caption.transform.GetSiblingIndex());
             BuildNameLabel();
+            BuildQuizFace(rounded);
             badge = Child("MatchBadge", visual, ProceduralSprites.Check, new Vector2(66f, 78f), new Vector2(46f, 46f), false);
             badge.transform.SetAsLastSibling();
             symbol.preserveAspect = true;
+        }
+
+        /// <summary>
+        /// "Perguntas e Respostas" face, over the same blue frame and cream sheet as the educational cards: the card's
+        /// illustration in a rounded window at the top (it keeps the original "?" of a question or the check of an
+        /// answer) and the question or answer below in its own label (bold, dark, wrapping, never cut).
+        /// </summary>
+        private void BuildQuizFace(Sprite rounded)
+        {
+            quizWindow = Child("QuizWindow", visual, rounded, new Vector2(0f, 40f), new Vector2(154f, 90f), true);
+            quizWindow.pixelsPerUnitMultiplier = 3f;
+            quizWindow.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            quizWindow.transform.SetSiblingIndex(inner.transform.GetSiblingIndex() + 1);
+            quizPicture = Child("Picture", quizWindow.rectTransform, null, Vector2.zero, new Vector2(154f, 90f), false);
+            quizPicture.preserveAspect = false;
+            var go = new GameObject("QuizText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(visual, false);
+            rect.SetSiblingIndex(quizWindow.transform.GetSiblingIndex() + 1);
+            quizText = go.GetComponent<TextMeshProUGUI>();
+            quizText.raycastTarget = false;
+            quizText.alignment = TextAlignmentOptions.Center;
+            quizText.textWrappingMode = TextWrappingModes.Normal;
+            quizText.overflowMode = TextOverflowModes.Overflow;
+            quizText.enableAutoSizing = true;
+            quizText.fontSizeMin = QuizTextMin;
+            quizText.fontSize = quizText.fontSizeMax = QuizTextMax;
+            quizText.fontStyle = FontStyles.Bold;
+            quizText.lineSpacing = -8f;
+            quizText.margin = Vector4.zero;
+            quizText.color = EducationalInk;
+            if (bodyFont != null) { quizText.font = bodyFont; quizText.fontSharedMaterial = bodyFont.material; }
+            quizWindow.gameObject.SetActive(false);
+            go.SetActive(false);
+        }
+
+        /// <summary>
+        /// Lays out a question or answer: the longer the text, the smaller the illustration window, so the text keeps a
+        /// comfortable size (a short answer gets a big picture, a long question a smaller one). Inner sheet: y -96..96.
+        /// </summary>
+        private void LayoutQuizFace(CardData data)
+        {
+            string text = QuizCardBank.ForDisplay(data.DisplayName);
+            int length = data.DisplayName.Length;
+            float windowHeight = length <= 20 ? 98f : length <= 48 ? 80f : length <= 64 ? 66f : 56f;
+            const float top = 88f, bottom = -88f, maxWidth = 154f, gap = 6f;
+            Sprite picture = data.Image;
+            Vector2 size = new Vector2(maxWidth, windowHeight);
+            if (picture != null)
+            {
+                float scale = Mathf.Min(maxWidth / picture.rect.width, windowHeight / picture.rect.height);
+                size = new Vector2(picture.rect.width * scale, picture.rect.height * scale);
+            }
+            quizWindow.rectTransform.sizeDelta = size;
+            quizWindow.rectTransform.anchoredPosition = new Vector2(0f, top - size.y * .5f);
+            quizPicture.sprite = picture;
+            quizPicture.rectTransform.sizeDelta = size;
+            quizPicture.gameObject.SetActive(picture != null);
+            float textTop = top - size.y - gap;
+            var rect = quizText.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+            rect.sizeDelta = new Vector2(160f, textTop - bottom);
+            rect.anchoredPosition = new Vector2(0f, (textTop + bottom) * .5f);
+            if (bodyFont != null && quizText.font != bodyFont) { quizText.font = bodyFont; quizText.fontSharedMaterial = bodyFont.material; }
+            quizText.text = text;
         }
 
         /// <summary>
@@ -453,19 +553,34 @@ namespace Memora.Gameplay
             bool specialFace = face && IsSpecial;
             bool emptyFace = face && IsEmpty;
             bool illustrated = Illustrated;
-            symbol.gameObject.SetActive(face && !IsExtra);
+            // Full-art face: the picture already holds the frame, the illustration and the name, so the card's own
+            // sheet, symbol and name pill stay hidden (the name is never drawn twice).
+            bool fullArt = face && FullArt;
+            // Empty card with the "Carta Vazia" art: the picture is the whole face too (text included), shown in the
+            // same full-art layer; the drawn cloud, disc and "Nada aqui" caption stay hidden.
+            bool emptyArt = emptyFace && EmptyArt != null;
+            // "Perguntas e Respostas": illustration window + question/answer text over the educational frame.
+            bool quizFace = face && Quiz;
+            quizWindow.gameObject.SetActive(quizFace);
+            quizText.gameObject.SetActive(quizFace);
+            if (quizFace) LayoutQuizFace(model.Data);
+            artFace.gameObject.SetActive(fullArt || emptyArt);
+            if (fullArt) artFace.sprite = model.Data.Image;
+            else if (emptyArt) artFace.sprite = EmptyArt;
+            inner.gameObject.SetActive(!fullArt && !emptyArt);
+            symbol.gameObject.SetActive(face && !IsExtra && !fullArt && !quizFace);
             if (!IsExtra) symbol.sprite = model.Data.Image;
             // Illustration on top, ending 9 units above the name pill (pill spans y -93..-51; sheet top is 96).
             symbol.rectTransform.anchoredPosition = new Vector2(0f, 25f);
             symbol.rectTransform.sizeDelta = illustrated ? new Vector2(158f, 134f) : new Vector2(130f, 134f);
-            specialDisc.gameObject.SetActive(specialFace || emptyFace);
+            specialDisc.gameObject.SetActive(specialFace || (emptyFace && !emptyArt));
             // The empty card's disc is a little smaller and quieter than a special card's.
             specialDisc.rectTransform.sizeDelta = emptyFace ? new Vector2(92f, 92f) : new Vector2(112f, 112f);
             // (The cloud is 2:1 and keeps its aspect, so it shows as a small 70x35 puff.)
             specialIcon.rectTransform.sizeDelta = emptyFace ? new Vector2(70f, 70f) : new Vector2(78f, 78f);
             backArt.SetActive(!face);
             bool emblemBack = backEmblem != null && backEmblem.sprite != null;
-            namePill.gameObject.SetActive(face);
+            namePill.gameObject.SetActive(face && !fullArt && !emptyArt && !quizFace);
             Color back = theme != null ? theme.cardBack : (Color)new Color32(43, 95, 217, 255);
             Color front = theme != null ? theme.cardFace : (Color)new Color32(255, 247, 230, 255);
             Color success = theme != null ? theme.success : (Color)new Color32(61, 190, 106, 255);
@@ -483,9 +598,14 @@ namespace Memora.Gameplay
                 specialIcon.rectTransform.localEulerAngles = Vector3.zero;
                 namePill.color = Color.white;
             }
+            else if (emptyArt)
+            {
+                // "Carta Vazia" art: the card's own body stays invisible behind the picture.
+                surface.color = new Color(1f, 1f, 1f, 0f);
+            }
             else if (emptyFace)
             {
-                // Empty face: the game's frame in a soft sand tone, a very light cream sheet, a small grey-blue cloud
+                // Fallback without the art (theme not set): the game's frame in a soft sand tone, a very light cream sheet, a small grey-blue cloud
                 // and a quiet "Nada aqui". Calm and clearly "nothing here", never transparent or alarming.
                 surface.color = EmptyRim;
                 inner.color = EmptyFace;
@@ -496,6 +616,17 @@ namespace Memora.Gameplay
                 specialIcon.rectTransform.anchoredPosition = Vector2.zero;
                 specialIcon.rectTransform.localEulerAngles = Vector3.zero;
                 namePill.color = EmptyDisc;
+            }
+            else if (fullArt)
+            {
+                // The card's body stays invisible behind the art; a found pair is shown by the green glow and the badge.
+                surface.color = new Color(1f, 1f, 1f, 0f);
+            }
+            else if (quizFace)
+            {
+                // Question/answer face: the educational blue frame and cream sheet; green once the pair is found.
+                surface.color = IsMatched ? success : EducationalRim;
+                inner.color = IsMatched ? Color.Lerp(EducationalFace, success, .14f) : EducationalFace;
             }
             else if (face && illustrated)
             {
@@ -518,7 +649,7 @@ namespace Memora.Gameplay
             namePill.rectTransform.sizeDelta = new Vector2(specialFace ? 172f : 164f, NamePillHeight);
 
             // Card name: its own label inside the pill (dark, bold, one line), above the pill and below nothing.
-            bool showName = face && !IsExtra;
+            bool showName = face && !IsExtra && !fullArt && !quizFace;
             nameLabel.gameObject.SetActive(showName);
             if (showName)
             {
@@ -530,7 +661,8 @@ namespace Memora.Gameplay
             // The shared caption only ever uses the title font: the back's "?" (when there is no emblem), the
             // special card's title and the empty card's "Nada aqui". It never switches fonts, so its material always
             // matches its glyph atlas.
-            bool showCaption = specialFace || emptyFace || (!face && !emblemBack);
+            // With the "Carta Vazia" art the text is part of the picture: no caption over it.
+            bool showCaption = specialFace || (emptyFace && !emptyArt) || (!face && !emblemBack);
             caption.gameObject.SetActive(showCaption);
             if (!showCaption) { button.interactable = IsExtra ? !extraFaceUp : !model.IsMatched; return; }
             caption.text = face ? FaceText : "?";

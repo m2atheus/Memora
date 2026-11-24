@@ -413,3 +413,183 @@ MonoBehaviour:
     image: {fileID: 21300000, guid: afbf6e91445d4ea2aafaf89c7960d667, type: 3}
     theme: comunidade
     group: policial-seguranca
+  - id: helicoptero
+    displayName: "Helic\xF3ptero"
+    image: {fileID: 21300000, guid: 08a140528b6745afa68f20e42ce913cf, type: 3}
+    theme: objetos_transportes
+    group: helicoptero
+    fullCardArt: 1
+  - id: caminhao
+    displayName: "Caminh\xE3o"
+    image: {fileID: 21300000, guid: 8b94fadbf39544ad918e4cf8d47badd6, type: 3}
+    theme: objetos_transportes
+    group: caminhao
+    fullCardArt: 1
+  - id: motocicleta
+    displayName: "Motocicleta"
+    image: {fileID: 21300000, guid: 00cda8fc04e04f4d93d124f349c7c8df, type: 3}
+    theme: objetos_transportes
+    group: motocicleta
+    fullCardArt: 1
+  - id: trator
+    displayName: "Trator"
+    image: {fileID: 21300000, guid: 7a9452fcd92c4d679f8b502f3ed481d7, type: 3}
+    theme: objetos_transportes
+    group: trator
+    fullCardArt: 1
+  - id: patins
+    displayName: "Patins"
+    image: {fileID: 21300000, guid: ac72ac0e5c1347fc821badd3289a28f1, type: 3}
+    theme: objetos_transportes
+    group: patins
+    fullCardArt: 1
+  - id: skate
+    displayName: "Skate"
+    image: {fileID: 21300000, guid: 1f263c3956824b1caa499752452c5a6d, type: 3}
+    theme: objetos_transportes
+    group: skate
+    fullCardArt: 1
+  - id: patinete
+    displayName: "Patinete"
+    image: {fileID: 21300000, guid: db7510ce657a4ef3a094ae12d3df5531, type: 3}
+    theme: objetos_transportes
+    group: patinete
+    fullCardArt: 1
+  - id: navio
+    displayName: "Navio"
+    image: {fileID: 21300000, guid: 2569923217a1439aa07198376aa106cd, type: 3}
+    theme: objetos_transportes
+    group: navio
+    fullCardArt: 1
+  - id: submarino
+    displayName: "Submarino"
+    image: {fileID: 21300000, guid: 52d29b0c48e9442bac32795a76a55007, type: 3}
+    theme: objetos_transportes
+    group: submarino
+    fullCardArt: 1
+  - id: telefone
+    displayName: "Telefone"
+    image: {fileID: 21300000, guid: 3eadb6484fa3494caf9aed5d21f05f95, type: 3}
+    theme: objetos_transportes
+    group: telefone
+    fullCardArt: 1
+  - id: camera
+    displayName: "C\xE2mera"
+    image: {fileID: 21300000, guid: 53d85c1324354864a49319cf1d1fcf60, type: 3}
+    theme: objetos_transportes
+    group: camera
+    fullCardArt: 1
+  - id: lanterna
+    displayName: "Lanterna"
+    image: {fileID: 21300000, guid: 8ccdebf52db84aba99905a6e9ba963a9, type: 3}
+    theme: objetos_transportes
+    group: lanterna
+    fullCardArt: 1
+  - id: guarda_chuva
+    displayName: "Guarda-chuva"
+    image: {fileID: 21300000, guid: 02f7d0946f54450ab10336736a0b6de9, type: 3}
+    theme: objetos_transportes
+    group: guarda_chuva
+    fullCardArt: 1
+  - id: chave
+    displayName: "Chave"
+    image: {fileID: 21300000, guid: 84aac8807e854a4ebb92b30a79052fc1, type: 3}
+    theme: objetos_transportes
+    group: chave
+    fullCardArt: 1
+  - id: xicara
+    displayName: "X\xEDcara"
+    image: {fileID: 21300000, guid: f249ccb8293f4399a7de460cf8986798, type: 3}
+    theme: objetos_transportes
+    group: xicara
+    fullCardArt: 1
+  - id: abacaxi
+    displayName: "Abacaxi"
+    image: {fileID: 21300000, guid: e228b4bc1f43401fb2911b5c33476a55, type: 3}
+    theme: alimentos
+    group: abacaxi
+    fullCardArt: 1
+  - id: pera
+    displayName: "Pera"
+    image: {fileID: 21300000, guid: 0e8a5b9fd66642c6a4b9e6d3d0e6f989, type: 3}
+    theme: alimentos
+    group: pera
+    fullCardArt: 1
+  - id: manga
+    displayName: "Manga"
+    image: {fileID: 21300000, guid: f5ef0de1249045e88a541d2075eca298, type: 3}
+    theme: alimentos
+    group: manga
+    fullCardArt: 1
+  - id: kiwi
+    displayName: "Kiwi"
+    image: {fileID: 21300000, guid: 9537a98918c14bb8a932325ed2a93ff6, type: 3}
+    theme: alimentos
+    group: kiwi
+    fullCardArt: 1
+  - id: coco
+    displayName: "Coco"
+    image: {fileID: 21300000, guid: 4ffe65c6baac49109113957efc91a68b, type: 3}
+    theme: alimentos
+    group: coco
+    fullCardArt: 1
+  - id: limao
+    displayName: "Lim\xE3o"
+    image: {fileID: 21300000, guid: 0c2fa390eb384a57afdce21619baac7a, type: 3}
+    theme: alimentos
+    group: limao
+    fullCardArt: 1
+  - id: tomate
+    displayName: "Tomate"
+    image: {fileID: 21300000, guid: de0c5c127eb141fe884d6ab2637d0298, type: 3}
+    theme: alimentos
+    group: tomate
+    fullCardArt: 1
+  - id: brocolis
+    displayName: "Br\xF3colis"
+    image: {fileID: 21300000, guid: 41cb64bf6a674bbaa1e5e31f3291bc1e, type: 3}
+    theme: alimentos
+    group: brocolis
+    fullCardArt: 1
+  - id: pizza
+    displayName: "Pizza"
+    image: {fileID: 21300000, guid: 74f859fbabe24b8b9560b4fbf973a803, type: 3}
+    theme: alimentos
+    group: pizza
+    fullCardArt: 1
+  - id: hamburguer
+    displayName: "Hamb\xFArguer"
+    image: {fileID: 21300000, guid: 5a6b0dae3ac44b439ad44b46c06bdd6f, type: 3}
+    theme: alimentos
+    group: hamburguer
+    fullCardArt: 1
+  - id: sorvete
+    displayName: "Sorvete"
+    image: {fileID: 21300000, guid: 69f1a23a120a4a4d94dfa27b98e9e377, type: 3}
+    theme: alimentos
+    group: sorvete
+    fullCardArt: 1
+  - id: bolo
+    displayName: "Bolo"
+    image: {fileID: 21300000, guid: 280ffb535fde469f944f2564fe5153bd, type: 3}
+    theme: alimentos
+    group: bolo
+    fullCardArt: 1
+  - id: sanduiche
+    displayName: "Sandu\xEDche"
+    image: {fileID: 21300000, guid: c6dfdc9833124e62829a27cc59083889, type: 3}
+    theme: alimentos
+    group: sanduiche
+    fullCardArt: 1
+  - id: queijo
+    displayName: "Queijo"
+    image: {fileID: 21300000, guid: c01f0fd537d94efea441f0c6cee15cc3, type: 3}
+    theme: alimentos
+    group: queijo
+    fullCardArt: 1
+  - id: suco
+    displayName: "Suco"
+    image: {fileID: 21300000, guid: d8fe223999a646cd85ada219d549ea2f, type: 3}
+    theme: alimentos
+    group: suco
+    fullCardArt: 1

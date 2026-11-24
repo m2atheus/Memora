@@ -129,9 +129,16 @@ namespace Memora.Gameplay
             challengeTitle.text = "Desafio da casa " + turns.ChallengeHouse;
             // Short instruction; the name appears once (the HUD steps back while the challenge is open).
             string pairs = turns.ChallengePairCount == 1 ? "o par" : $"os {turns.ChallengePairCount} pares";
-            challengeInstructions.text = solo
-                ? $"Encontre {pairs} para avançar!"
+            // "Memória das Conexões" (houses 6-10): the pairs are two different cards that go together.
+            bool connections = ChallengeMechanics.IsConnections(turns.ChallengeHouse);
+            // "Perguntas e Respostas" (houses 11-15): each question has one card with its answer.
+            bool quiz = ChallengeMechanics.IsQuiz(turns.ChallengeHouse);
+            challengeInstructions.text = connections
+                ? solo ? $"Encontre {pairs} que combinam para avançar!" : $"{active.DisplayName}, encontre {pairs} que combinam!"
+                : quiz ? solo ? "Encontre a resposta de cada pergunta para avançar!" : $"{active.DisplayName}, encontre a resposta de cada pergunta!"
+                : solo ? $"Encontre {pairs} para avançar!"
                 : $"{active.DisplayName}, encontre {pairs} para avançar!";
+            HideConnectionInsight();
             if (challengeFrame != null) challengeFrame.color = active.Color;
             if (ribbon != null) ribbon.color = active.Color;
             if (ribbonPortrait != null) ribbonPortrait.sprite = catalog.GetSprite(active.CharacterId);
@@ -144,6 +151,7 @@ namespace Memora.Gameplay
         }
         public void HideChallenge()
         {
+            HideConnectionInsight();
             if (challengeModal != null) challengeModal.Hide();
             else challengeOverlay.SetActive(false);
             SetHudFocus(false);
@@ -165,6 +173,7 @@ namespace Memora.Gameplay
         {
             pendingMood = FeedbackMood.Neutral;
             challengeFeedback.text = text;
+            HideConnectionInsight(.15f);
             if (feedbackPill == null) return;
             feedbackPill.color = SpecialCardPresentation.Soft(type);
             if (isActiveAndEnabled) StartCoroutine(UIMotion.Pop(feedbackPill.transform, .08f, .4f));
@@ -206,6 +215,8 @@ namespace Memora.Gameplay
                 RefreshPauseCapsule();
             }
             if (!paused) HideWithdrawConfirm();
+            // The explanation strip waits too: its reading time never runs out behind the pause card.
+            insightPaused = paused;
             if (pauseModal != null) { if (paused) pauseModal.Show(); else pauseModal.Hide(); }
             else pauseOverlay.SetActive(paused);
             // A real pause: the challenge behind steps out of focus (state kept) instead of stacking under the card.
@@ -216,6 +227,8 @@ namespace Memora.Gameplay
         public void SetChallengeFeedback(string text)
         {
             challengeFeedback.text = text;
+            // New feedback (a miss, an empty card, the next pair...) always replaces a connection's explanation.
+            HideConnectionInsight(.15f);
             FeedbackMood mood = pendingMood;
             pendingMood = FeedbackMood.Neutral;
             if (feedbackPill == null) return;
@@ -237,7 +250,7 @@ namespace Memora.Gameplay
             pauseFeedback.text = text;
             boardHint.text = text;
             FitHint();
-            if (ChallengeVisible) challengeFeedback.text = text;
+            if (ChallengeVisible) { challengeFeedback.text = text; HideConnectionInsight(); }
         }
 
         /// <summary>Short, non-blocking panel between turns.</summary>

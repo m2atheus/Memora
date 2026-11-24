@@ -6029,6 +6029,8 @@ MonoBehaviour:
   - {fileID: 360050430}
   grid: {fileID: 753555320}
   firstPhaseBank: {fileID: 11400000, guid: 7c2e9a4b6d8f4e1a3b5c7d9e1f2a4b6c, type: 2}
+  connectionBank: {fileID: 11400000, guid: 530cb3d0f9744b1b9b868a132f9a9b8a, type: 2}
+  quizBank: {fileID: 11400000, guid: c83daa9de6d84f409e6eedddea028ab4, type: 2}
 --- !u!224 &1299539237
 RectTransform:
   m_ObjectHideFlags: 0

@@ -57,6 +57,8 @@ namespace Memora.Controllers
             challenge.SpecialRevealedEvent += OnSpecialRevealed;
             challenge.MismatchHidden += OnMismatchHidden;
             challenge.EmptyRevealed += OnEmptyRevealed;
+            // "Memória das Conexões": the explanation of each connection found (presentation only, no rule involved).
+            challenge.ConnectionFound += ui.ShowConnectionInsight;
         }
         private void OnDisable()
         {
@@ -75,6 +77,7 @@ namespace Memora.Controllers
             challenge.SpecialRevealedEvent -= OnSpecialRevealed;
             challenge.MismatchHidden -= OnMismatchHidden;
             challenge.EmptyRevealed -= OnEmptyRevealed;
+            challenge.ConnectionFound -= ui.ShowConnectionInsight;
         }
         public void Initialize(MenuSession source)
         {
@@ -82,6 +85,15 @@ namespace Memora.Controllers
             GameManager game = source.Game;
             boardView.SetTheme(ui.Theme);
             challenge.SetTheme(ui.Theme);
+            // Before playing: the connection bank must let every player cross houses 6-10 without seeing a pair twice.
+            ConnectionCardBank connections = challenge.ConnectionBank;
+            if (connections != null && !connections.CoversPhase(game.Difficulty))
+                Debug.LogWarning($"Memória das Conexões: o banco tem {connections.PlayableCount} pares válidos, mas a dificuldade " +
+                    $"{GameDifficulties.Label(game.Difficulty)} usa {ConnectionCardBank.PairsNeededForPhase(game.Difficulty)} por jogador nas casas 6 a 10.");
+            QuizCardBank questions = challenge.QuizBank;
+            if (questions != null && !questions.CoversPhase(game.Difficulty))
+                Debug.LogWarning($"Perguntas e Respostas: o banco tem {questions.PlayableCount} associações válidas, mas a dificuldade " +
+                    $"{GameDifficulties.Label(game.Difficulty)} usa {QuizCardBank.PairsNeededForPhase(game.Difficulty)} por jogador nas casas 11 a 15.");
             boardView.Initialize(game.Players.Players, game.Journey.Houses);
             // Pieces of players who withdrew (a continued match) stay faded on their houses.
             boardView.SetWithdrawnPieces(game.WithdrawnIds);
@@ -141,16 +153,32 @@ namespace Memora.Controllers
                 // The player's own special card (if still unused) hides among the pairs; it is consumed only when
                 // revealed. The match's difficulty and the player's own house decide the card count (never a phase
                 // shared by the team); houses 1-5 use the educational identical pairs.
+                // Houses 6-10: never a connection pair this player has already been dealt (their own history only).
                 challenge.Begin(game, game.Turns.ChallengePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo, game.PendingSpecialCard,
-                    game.Turns.ChallengeHouse, game.Difficulty);
+                    game.Turns.ChallengeHouse, game.Difficulty, game.ConnectionHistoryOf(player.Id));
+                if (challenge.RepeatedConnections > 0)
+                    Debug.LogWarning($"{(challenge.IsQuizChallenge ? ChallengeMechanics.QuizTitle : ChallengeMechanics.ConnectionsTitle)}: " +
+                        $"{player.DisplayName} já recebeu todos os pares disponíveis; {challenge.RepeatedConnections} par(es) " +
+                        "vistos há mais tempo voltaram neste desafio. Cadastre mais pares no banco para evitar repetições.");
             }
+            // A connection pair counts as used from the moment it enters a challenge, found or not (a challenge resumed
+            // from an older save is added too). The deal is saved at once, so leaving the game never undoes it.
+            // Same for the questions of "Perguntas e Respostas": each player's own history, never a team list.
+            if (challenge.TracksPairHistory && game.RecordConnections(player.Id, challenge.ConnectionPairIds) > 0) SaveProgressAfterDeal();
             ui.SetBoardHint(game.Turns.IsSolo ? (restored ? "Continue o seu desafio!" : "Seu desafio está pronto!")
                 : restored ? $"{player.DisplayName}, continue de onde parou! Acertou, continua jogando."
                 : $"Vez de {player.DisplayName}. Acertou, continua jogando!");
-            ui.FitChallenge(challenge.GridSize);
+            ui.FitChallenge(challenge.GridSize, challenge.IsConnectionChallenge || challenge.IsQuizChallenge);
             // Kept at once, so this exact grid is what the player finds after the turn comes back or a continue.
             StoreActiveChallenge();
             transitioning = false;
+        }
+
+        /// <summary>A connections challenge was dealt: its grid and the player's updated history are written together.</summary>
+        private void SaveProgressAfterDeal()
+        {
+            StoreActiveChallenge();
+            if (!session.TrySaveProgress(out string error)) ui.ShowError(error);
         }
 
         /// <summary>Keeps the open challenge of its owner (grid, found pairs, used extra cards) in the match state.</summary>

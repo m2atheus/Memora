@@ -78,15 +78,20 @@ namespace Memora.Tests
         // ---------- Unity Editor (asset database / ScriptableObject) ----------
 
         [Test]
-        public void FirstPhaseBankHasEightyImportedIllustrations()
+        public void FirstPhaseBankHasItsImportedCards()
         {
             var bank = AssetDatabase.LoadAssetAtPath<EducationalCardBank>(BankPath);
             Assert.That(bank, Is.Not.Null, "The bank asset must be imported.");
-            Assert.That(bank.Entries.Count, Is.EqualTo(80));
+            // 80 original illustrations + 30 complete cards (objetos e transportes, alimentos).
+            Assert.That(bank.Entries.Count, Is.EqualTo(110));
+            Assert.That(bank.Entries.Count(entry => !entry.fullCardArt), Is.EqualTo(80), "Every original card kept.");
+            Assert.That(bank.Entries.Count(entry => entry.fullCardArt), Is.EqualTo(30));
             Assert.That(bank.Entries.All(EducationalCardBank.IsUsable), Is.True, "Every entry has an id, a caption and an imported sprite.");
-            Assert.That(bank.Entries.Select(entry => entry.id).Distinct().Count(), Is.EqualTo(80), "Unique identifiers.");
-            Assert.That(bank.Entries.Select(entry => entry.image).Distinct().Count(), Is.EqualTo(80), "One illustration per entry.");
-            Assert.That(bank.Entries.GroupBy(entry => entry.group).All(group => group.Count() == 2), Is.True);
+            Assert.That(bank.Entries.Select(entry => entry.id).Distinct().Count(), Is.EqualTo(110), "Unique identifiers.");
+            Assert.That(bank.Entries.Select(entry => entry.image).Distinct().Count(), Is.EqualTo(110), "One picture per entry.");
+            Assert.That(bank.Entries.Select(entry => entry.displayName.ToLowerInvariant()).Distinct().Count(), Is.EqualTo(110), "One entry per concept.");
+            Assert.That(bank.Entries.Where(entry => !entry.fullCardArt).GroupBy(entry => entry.group).All(group => group.Count() == 2), Is.True, "Original theme pairs.");
+            Assert.That(bank.Entries.Where(entry => entry.fullCardArt).All(entry => entry.group == entry.id), Is.True, "New cards: no theme pair.");
             Assert.That(bank.Entries.Single(entry => entry.id == "agua").displayName, Is.EqualTo("Água"), "Captions keep their accents.");
             Assert.That(bank.CanBuild(4), Is.True);
             // 40 theme pairs: enough for the largest challenge of every phase in every difficulty (up to 11 pairs).
@@ -125,7 +130,7 @@ namespace Memora.Tests
             {
                 Assert.That(deck.Count, Is.EqualTo(8));
                 Assert.That(deck.Select(card => card.Id).Distinct().Count(), Is.EqualTo(8), "Each copy has its own id.");
-                Assert.That(deck.All(card => card.IllustratedFace), Is.True);
+                Assert.That(deck.All(card => card.IllustratedFace != card.FullCardArt), Is.True, "An illustration in the card's frame, or a complete card.");
                 foreach (var pair in deck.GroupBy(card => card.AssociationId))
                 {
                     Assert.That(pair.Count(), Is.EqualTo(2));
@@ -142,6 +147,107 @@ namespace Memora.Tests
             {
                 foreach (CardData card in deck) Object.DestroyImmediate(card);
             }
+        }
+
+        // ---------- empty card art ("Carta Vazia") ----------
+
+        [Test]
+        public void EmptyCardArtIsImportedAndUsedByTheTheme()
+        {
+            var theme = AssetDatabase.LoadAssetAtPath<GameplayTheme>("Assets/ScriptableObjects/Gameplay/GameplayTheme.asset");
+            Assert.That(theme, Is.Not.Null);
+            Assert.That(theme.emptyCardArt, Is.Not.Null, "The theme gives every empty card the new art.");
+            string path = AssetDatabase.GetAssetPath(theme.emptyCardArt);
+            Assert.That(path, Is.EqualTo("Assets/Art/Gameplay/Cards/carta_vazia.png"));
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            Assert.That(importer.textureType, Is.EqualTo(TextureImporterType.Sprite));
+            Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single));
+            Assert.That(importer.alphaIsTransparency, Is.True);
+            Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed));
+            Assert.That(theme.emptyCardArt.border, Is.EqualTo(Vector4.zero), "Never 9-sliced: shown whole, aspect kept.");
+            Rect rect = theme.emptyCardArt.rect;
+            Assert.That(rect.height, Is.InRange(300f, 340f), "Same resolution as the other cards.");
+            Assert.That(rect.width / rect.height, Is.EqualTo(1125f / 1336f).Within(.01f), "Original proportions.");
+        }
+
+        // ---------- new complete cards (objetos e transportes, alimentos) ----------
+
+        private static readonly string[] NewCards =
+        {
+            "helicoptero", "caminhao", "motocicleta", "trator", "patins", "skate", "patinete", "navio", "submarino", "telefone",
+            "camera", "lanterna", "guarda_chuva", "chave", "xicara",
+            "abacaxi", "pera", "manga", "kiwi", "coco", "limao", "tomate", "brocolis", "pizza", "hamburguer", "sorvete", "bolo",
+            "sanduiche", "queijo", "suco"
+        };
+
+        [Test]
+        public void NewCardsAreImportedOnceEachWithoutDuplicatingExistingThemes()
+        {
+            var bank = AssetDatabase.LoadAssetAtPath<EducationalCardBank>(BankPath);
+            foreach (string id in NewCards)
+            {
+                EducationalCardBank.Entry entry = bank.Entries.SingleOrDefault(item => item.id == id);
+                Assert.That(entry, Is.Not.Null, id);
+                Assert.That(entry.fullCardArt, Is.True, id);
+                string path = AssetDatabase.GetAssetPath(entry.image);
+                Assert.That(path, Is.EqualTo("Assets/Art/Gameplay/Cards/Educativas/Cartas/" + id + ".png"), "Stored with the first phase's cards.");
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                Assert.That(importer.textureType, Is.EqualTo(TextureImporterType.Sprite));
+                Assert.That(importer.spriteImportMode, Is.EqualTo(SpriteImportMode.Single));
+                Assert.That(importer.alphaIsTransparency, Is.True);
+                Assert.That(importer.textureCompression, Is.EqualTo(TextureImporterCompression.Uncompressed));
+                Assert.That(entry.image.rect.width, Is.InRange(270f, 290f), "One card of the sheet: " + id);
+                Assert.That(entry.image.rect.width / entry.image.rect.height, Is.InRange(.85f, .95f), "Proportions kept: " + id);
+            }
+            // Concepts already in the bank keep their approved card: "Relógio" and "Ovo" are not registered twice.
+            Assert.That(bank.Entries.Count(entry => entry.id == "relogio"), Is.EqualTo(1));
+            Assert.That(bank.Entries.Single(entry => entry.id == "relogio").fullCardArt, Is.False, "The approved card is kept.");
+            Assert.That(bank.Entries.Any(entry => entry.id == "ovo_frito"), Is.False, "Same concept as \"Ovo\".");
+            Assert.That(bank.Entries.Single(entry => entry.id == "hamburguer").displayName, Is.EqualTo("Hambúrguer"));
+            Assert.That(bank.Entries.Single(entry => entry.id == "guarda_chuva").displayName, Is.EqualTo("Guarda-chuva"));
+        }
+
+        [Test]
+        public void NewCardsFormIdenticalPairsAndOnlyInTheFirstPhase()
+        {
+            var bank = AssetDatabase.LoadAssetAtPath<EducationalCardBank>(BankPath);
+            bool sawNew = false;
+            foreach (int pairs in new[] { 4, 8 })
+                for (int seed = 0; seed < 200; seed++)
+                {
+                    List<CardData> deck = bank.BuildDeck(pairs, new System.Random(seed));
+                    try
+                    {
+                        Assert.That(deck.Count, Is.EqualTo(pairs * 2));
+                        var groups = deck.GroupBy(card => card.AssociationId).ToArray();
+                        Assert.That(groups.Length, Is.EqualTo(pairs), "Never the same theme twice (never four identical cards).");
+                        Assert.That(groups.All(group => group.Count() == 2 && group.Select(card => card.Image).Distinct().Count() == 1
+                            && group.Select(card => card.FullCardArt).Distinct().Count() == 1), Is.True, "Two identical copies per theme.");
+                        sawNew |= deck.Any(card => card.FullCardArt);
+                    }
+                    finally { foreach (CardData card in deck) Object.DestroyImmediate(card); }
+                }
+            Assert.That(sawNew, Is.True, "The new cards take part in the draw.");
+            // Other phases falling back on this bank (Difícil, phase 3: 11 pairs) keep the original illustrations only.
+            Assert.That(bank.CanBuild(ChallengePhases.MaxPairCount, false), Is.True);
+            for (int seed = 0; seed < 100; seed++)
+            {
+                List<CardData> deck = bank.BuildDeck(ChallengePhases.MaxPairCount, new System.Random(seed), false);
+                try { Assert.That(deck.All(card => card.IllustratedFace && !card.FullCardArt), Is.True); }
+                finally { foreach (CardData card in deck) Object.DestroyImmediate(card); }
+            }
+            // Saves: a card comes back from its stable id, identical to its twin; matching is by the same theme only.
+            Assert.That(bank.TryCreateCard("pizza#1", out CardData first), Is.True);
+            Assert.That(bank.TryCreateCard("pizza#2", out CardData second), Is.True);
+            Assert.That(bank.TryCreateCard("abacaxi#1", out CardData other), Is.True);
+            try
+            {
+                Assert.That((first.Image, first.FullCardArt, first.IllustratedFace, first.DisplayName), Is.EqualTo((second.Image, true, false, "Pizza")));
+                var validator = new MatchValidator();
+                Assert.That(validator.IsMatch(first, second), Is.True, "Pizza + Pizza.");
+                Assert.That(validator.IsMatch(first, other), Is.False, "Pizza + Abacaxi is not a pair.");
+            }
+            finally { Object.DestroyImmediate(first); Object.DestroyImmediate(second); Object.DestroyImmediate(other); }
         }
     }
 }

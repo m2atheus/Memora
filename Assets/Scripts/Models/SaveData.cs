@@ -64,6 +64,11 @@ namespace Memora.Models
         /// <see cref="arrivalOrder"/>, not necessarily on the arrival). Empty when nobody was.
         /// </summary>
         public string lastStanding;
+        /// <summary>
+        /// "Memória das Conexões": each player's own history of the connection pairs already dealt to them (pair ids,
+        /// oldest first), so a pair never comes back to the same player. Absent in older files: empty histories.
+        /// </summary>
+        public List<SavedConnectionHistory> connectionHistory = new List<SavedConnectionHistory>();
 
         /// <summary>Out of the race: on the arrival, withdrawn, or classified as the last standing.</summary>
         public bool IsOutOfRace(SavedPlayerData player)
@@ -203,6 +208,15 @@ namespace Memora.Models
         public string special;
         /// <summary>Normal: pair found. Empty/special: already revealed (and used).</summary>
         public bool done;
+    }
+
+    /// <summary>One player's connection pairs already dealt in the second phase (pair ids, oldest first).</summary>
+    [Serializable]
+    public sealed class SavedConnectionHistory
+    {
+        /// <summary>Id of the player (see <see cref="SavedPlayerData.id"/>) who owns this history.</summary>
+        public string player;
+        public List<string> pairs = new List<string>();
     }
 
     /// <summary>

@@ -181,6 +181,8 @@ namespace Memora.Core
                 }
                 // Each player's unfinished challenge comes back exactly as it was left (never redealt).
                 gameManager.RestoreChallengeStates(result.Data.challenges);
+                // Each player's own history of connection pairs (none in older saves).
+                gameManager.RestoreConnectionHistories(result.Data.connectionHistory);
             }
             if (!gameManager.TryStartPlaying()) { error = "Não foi possível retomar a partida."; return false; }
             newGamePending = false;
@@ -220,6 +222,7 @@ namespace Memora.Core
                     gameManager.Scores.Score, gameManager.Players.Players, gameManager.Journey.Houses,
                     gameManager.Players.CurrentPlayerIndex, gameManager.SpecialCards.ToSaved());
                 data.challenges = new List<SavedChallenge>(gameManager.ChallengeStates);
+                data.connectionHistory = gameManager.ConnectionHistories;
                 // Placements so far (first to arrive first) and withdrawals: a continued match keeps the same ranking,
                 // and a player who withdrew never plays again. The summary (finished or not) depends on them.
                 data.arrivalOrder = gameManager.ArrivalOrderIds;

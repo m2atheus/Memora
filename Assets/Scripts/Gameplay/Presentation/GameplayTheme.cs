@@ -30,6 +30,8 @@ namespace Memora.Gameplay
         [Header("Cartas de memória")]
         [Tooltip("Emblema \"Memória em Equipe\" (cartas e título) desenhado no verso de todas as cartas do desafio.")]
         public Sprite cardBackEmblem;
+        [Tooltip("Face completa da carta vazia (\"Carta Vazia\"). Vazio: a face desenhada em código com \"Nada aqui\".")]
+        public Sprite emptyCardArt;
 
         [Header("HUD da partida")]
         [Tooltip("Botão \"Pausa\" completo (fundo, contorno, brilho, ícone e texto no próprio PNG). Mantém a proporção.")]

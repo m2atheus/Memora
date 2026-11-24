@@ -35,24 +35,55 @@ namespace Memora.Gameplay
         public static float HudBottom => ContentHeight * .5f - HudTop - HudHeight;
         public static float HudCenterY => ContentHeight * .5f - HudTop - HudHeight * .5f;
 
+        /// <summary>
+        /// "Memória das Conexões": the footer also hosts the educational explanation, so the panel grows downwards into
+        /// the free space under it. Its top edge (title, pair counter) and the card grid stay exactly where any other
+        /// challenge puts them; only the bottom edge moves, never below <see cref="ConnectionsBottomLimit"/> (6 units
+        /// inside the content, which itself keeps a margin to the screen edge). The footer is at most
+        /// <see cref="ConnectionsFooterMax"/> (2-row grids) and at least <see cref="ConnectionsFooterMin"/> (the tallest
+        /// 3-row grid, already under the HUD). The card grid area is the same as in every other challenge.
+        /// </summary>
+        public const float ConnectionsFooterMin = 84f, ConnectionsFooterMax = 140f, ConnectionsBottomLimit = -474f;
+
         public Vector2 Size { get; }
         /// <summary>Panel centre in content space.</summary>
         public Vector2 Center { get; }
+        /// <summary>Height of the bottom strip of this panel (feedback, and the explanation in "Memória das Conexões").</summary>
+        public float Footer { get; }
         public float Top => Size.y * .5f;
         /// <summary>Grid centre relative to the panel centre: in the middle of the space between header and footer.</summary>
-        public Vector2 GridCenter => new Vector2(0f, ((Top - HeaderHeight) + (-Top + FooterHeight)) * .5f);
-        public Vector2 GridArea => new Vector2(Size.x - 2f * SideMargin, Size.y - HeaderHeight - FooterHeight);
+        public Vector2 GridCenter => new Vector2(0f, ((Top - HeaderHeight) + (-Top + Footer)) * .5f);
+        public Vector2 GridArea => new Vector2(Size.x - 2f * SideMargin, Size.y - HeaderHeight - Footer);
         public Rect ContentRect => new Rect(Center - Size * .5f, Size);
+        /// <summary>Centre of the footer strip relative to the panel centre (between the body's bottom edge and the grid).</summary>
+        public float FooterCenterY => -Top + 4f + Footer * .5f;
 
-        private ChallengePanelLayout(Vector2 size, Vector2 center) { Size = size; Center = center; }
+        private ChallengePanelLayout(Vector2 size, Vector2 center, float footer) { Size = size; Center = center; Footer = footer; }
 
-        public static ChallengePanelLayout For(Vector2 gridSize)
+        public static ChallengePanelLayout For(Vector2 gridSize) => Build(gridSize, FooterHeight, MaxSize.y);
+
+        /// <summary>
+        /// Panel of a "Memória das Conexões" challenge: the regular panel of this grid, extended downwards by the extra
+        /// footer height. Same width, same top edge, same grid position (the space between header and footer is
+        /// unchanged), taller footer for the explanation.
+        /// </summary>
+        public static ChallengePanelLayout ForConnections(Vector2 gridSize)
+        {
+            ChallengePanelLayout regular = For(gridSize);
+            float top = regular.Center.y + regular.Top;
+            float room = top - ConnectionsBottomLimit - regular.Size.y;
+            float footer = Mathf.Clamp(FooterHeight + room, ConnectionsFooterMin, ConnectionsFooterMax);
+            float height = regular.Size.y + footer - FooterHeight;
+            return new ChallengePanelLayout(new Vector2(regular.Size.x, height), new Vector2(0f, top - height * .5f), footer);
+        }
+
+        private static ChallengePanelLayout Build(Vector2 gridSize, float footer, float maxHeight)
         {
             var size = new Vector2(
                 Mathf.Clamp(gridSize.x + 2f * SideMargin, MinSize.x, MaxSize.x),
-                Mathf.Clamp(gridSize.y + HeaderHeight + FooterHeight, MinSize.y, MaxSize.y));
+                Mathf.Clamp(gridSize.y + HeaderHeight + footer, MinSize.y, maxHeight));
             float topLimit = HudBottom - HudGap;
-            return new ChallengePanelLayout(size, new Vector2(0f, Mathf.Min(RestingY, topLimit - size.y * .5f)));
+            return new ChallengePanelLayout(size, new Vector2(0f, Mathf.Min(RestingY, topLimit - size.y * .5f)), footer);
         }
     }
 }

@@ -1,0 +1,961 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 94b288124faa4989be32d774dd5e804a, type: 3}
+  m_Name: CartasPerguntasFase3
+  m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.QuizCardBank
+  pairs:
+  - id: L3_C01_P01
+    set: 1
+    number: 1
+    question: "Qual \xE9 o movimento da Terra que dura 24 horas?"
+    answer: "Rota\xE7\xE3o."
+    questionImage: {fileID: 21300000, guid: f987177767874fff854a6502b6ee9772, type: 3}
+    answerImage: {fileID: 21300000, guid: 69fdbb614cab42008227b82210f98062, type: 3}
+    avoidWith:
+    - L3_C05_P16
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P02
+    set: 1
+    number: 2
+    question: "O que as plantas precisam para realizar a fotoss\xEDntese?"
+    answer: "Luz solar, \xE1gua e g\xE1s carb\xF4nico (CO\u2082)."
+    questionImage: {fileID: 21300000, guid: ceb59db816904ff282ce757c454f3be4, type: 3}
+    answerImage: {fileID: 21300000, guid: 47e098215e874c08910f0bb0f7aa8cf2, type: 3}
+    avoidWith:
+    - L3_C04_P04
+    - L3_C03_P02
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P03
+    set: 1
+    number: 3
+    question: "Qual a principal import\xE2ncia da reciclagem?"
+    answer: "Reaproveitar materiais e reduzir o lixo no meio ambiente."
+    questionImage: {fileID: 21300000, guid: 63050ad5ea3145a1a82ae2e92d4ee7a4, type: 3}
+    answerImage: {fileID: 21300000, guid: 455c8cef2ae94688add621468815e47f, type: 3}
+    avoidWith:
+    - L3_C05_P07
+    - L3_C04_P06
+    - L3_C03_P04
+    - L3_C04_P12
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P04
+    set: 1
+    number: 4
+    question: "Qual \xE9 o nome do processo em que a \xE1gua passa do estado l\xEDquido para o gasoso?"
+    answer: "Evapora\xE7\xE3o."
+    questionImage: {fileID: 21300000, guid: 3871edc6c9d14789846ad4310ae1dfe3, type: 3}
+    answerImage: {fileID: 21300000, guid: f354d3b270674f1996fb66f82d463f76, type: 3}
+    avoidWith:
+    - L3_C02_P12
+    - L3_C05_P05
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P05
+    set: 1
+    number: 5
+    question: "Qual \xE9 a fun\xE7\xE3o principal do esqueleto humano?"
+    answer: "Sustentar o corpo, proteger os \xF3rg\xE3os e permitir os movimentos."
+    questionImage: {fileID: 21300000, guid: 0a3d049c839f4939b6bb33500b1aafa7, type: 3}
+    answerImage: {fileID: 21300000, guid: 96adf01170714c168b1bece1129e83a3, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P06
+    set: 1
+    number: 6
+    question: "Por que \xE9 importante ter uma alimenta\xE7\xE3o equilibrada?"
+    answer: "Porque fornece energia, nutrientes e ajuda a manter a sa\xFAde."
+    questionImage: {fileID: 21300000, guid: 1c97124acc3f46ec9089ee8f7a955c40, type: 3}
+    answerImage: {fileID: 21300000, guid: 9677d75dace7482bb9b38e2f705e4c46, type: 3}
+    avoidWith:
+    - L3_C04_P10
+    - L3_C05_P08
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P07
+    set: 1
+    number: 7
+    question: "O que \xE9 um raio?"
+    answer: "Uma descarga el\xE9trica que ocorre na atmosfera."
+    questionImage: {fileID: 21300000, guid: 7aeb5405bea442f8a4347f2a49be5a67, type: 3}
+    answerImage: {fileID: 21300000, guid: 1fbe5f63fc9845c9bf917ef9d1329610, type: 3}
+    avoidWith:
+    - L3_C02_P10
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P08
+    set: 1
+    number: 8
+    question: "Qual \xE9 a principal fun\xE7\xE3o da leitura?"
+    answer: "Ampliar o conhecimento, melhorar a comunica\xE7\xE3o e a imagina\xE7\xE3o."
+    questionImage: {fileID: 21300000, guid: 80415b22090440b3a6e8bfa9ffa19a23, type: 3}
+    answerImage: {fileID: 21300000, guid: 12afdad321c6426f94434ed2665df5ff, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P09
+    set: 1
+    number: 9
+    question: "Qual \xE9 a capital do Brasil?"
+    answer: "Bras\xEDlia."
+    questionImage: {fileID: 21300000, guid: 760093ad93584813a347868c321442f3, type: 3}
+    answerImage: {fileID: 21300000, guid: 1bffb4fc49cb45bca412ac0b59a62dfe, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P10
+    set: 1
+    number: 10
+    question: "Por que devemos economizar \xE1gua?"
+    answer: "Porque \xE9 um recurso natural essencial e pode faltar."
+    questionImage: {fileID: 21300000, guid: 08b91482f767416f9db7f011d298a9ab, type: 3}
+    answerImage: {fileID: 21300000, guid: 5c8e58944f924a3b859ee2cbe9cff679, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P11
+    set: 1
+    number: 11
+    question: "Qual \xE9 a fase da Lua em que ela aparece completa no c\xE9u?"
+    answer: "Lua cheia."
+    questionImage: {fileID: 21300000, guid: 73f95582d23043f68fa28cd15fe14f4b, type: 3}
+    answerImage: {fileID: 21300000, guid: ecf8d72062af4ad8bac22cf324dce3a1, type: 3}
+    avoidWith:
+    - L3_C05_P09
+    - L3_C02_P07
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P12
+    set: 1
+    number: 12
+    question: "Para que serve uma b\xFAssola?"
+    answer: "Para indicar as dire\xE7\xF5es (norte, sul, leste e oeste)."
+    questionImage: {fileID: 21300000, guid: d15ff77efc444c6fb853a7b18d44eea7, type: 3}
+    answerImage: {fileID: 21300000, guid: 867318998f73480289aff63c26e4dab9, type: 3}
+    avoidWith:
+    - L3_C04_P14
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P13
+    set: 1
+    number: 13
+    question: "O que \xE9 um vulc\xE3o?"
+    answer: "Uma abertura na crosta terrestre por onde saem lava, gases e cinzas."
+    questionImage: {fileID: 21300000, guid: 4a820492079d46a691398d4c61b3031b, type: 3}
+    answerImage: {fileID: 21300000, guid: 686c0772e825478693937d855c7da177, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P14
+    set: 1
+    number: 14
+    question: "Qual \xE9 um exemplo de energia renov\xE1vel?"
+    answer: "A energia solar ou a energia e\xF3lica."
+    questionImage: {fileID: 21300000, guid: 867e7fabc0d942629921ae1733dfe766, type: 3}
+    answerImage: {fileID: 21300000, guid: 61f68c5e6b5a4d8ca691e408a4eb34e0, type: 3}
+    avoidWith:
+    - L3_C03_P11
+    - L3_C04_P15
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P15
+    set: 1
+    number: 15
+    question: "Por que os cactos conseguem viver em lugares muito secos?"
+    answer: "Porque armazenam \xE1gua em seu caule e perdem pouca \xE1gua pelas folhas (espinhos)."
+    questionImage: {fileID: 21300000, guid: 5f31626c60744dd793cbcada68379080, type: 3}
+    answerImage: {fileID: 21300000, guid: 827226aea9c74703a6c288c6fd193133, type: 3}
+    avoidWith:
+    - L3_C02_P14
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C01_P16
+    set: 1
+    number: 16
+    question: "Qual \xE9 a principal vantagem da internet?"
+    answer: "Facilitar o acesso \xE0 informa\xE7\xE3o, \xE0 comunica\xE7\xE3o e ao aprendizado."
+    questionImage: {fileID: 21300000, guid: 150d840e7d28484284c1bf63417fe7c8, type: 3}
+    answerImage: {fileID: 21300000, guid: 5e6386785ebd423f851a94eee1682e77, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P01
+    set: 2
+    number: 1
+    question: "Qual \xE9 o maior planeta do Sistema Solar?"
+    answer: "J\xFApiter."
+    questionImage: {fileID: 21300000, guid: 41fd859a6e634e3f89b6f144486bf1c6, type: 3}
+    answerImage: {fileID: 21300000, guid: 2a3a9994a9da475b9ae7816749a3d470, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P02
+    set: 2
+    number: 2
+    question: "O que as plantas precisam para fazer a fotoss\xEDntese?"
+    answer: "Luz do sol, \xE1gua e g\xE1s carb\xF4nico (CO\u2082)."
+    questionImage: {fileID: 21300000, guid: 387d1a15f13f4d448796275aa0350147, type: 3}
+    answerImage: {fileID: 21300000, guid: b15035088cc343c8aac451640b5177c5, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P02
+    reviewNote: ""
+  - id: L3_C02_P03
+    set: 2
+    number: 3
+    question: "Por que o copo \u201Csua\u201D por fora quando est\xE1 gelado?"
+    answer: "Porque o vapor da \xE1gua do ar se transforma em gotinhas."
+    questionImage: {fileID: 21300000, guid: 80d9ec5baea94ad9b3791d223e59e983, type: 3}
+    answerImage: {fileID: 21300000, guid: a778f258affa42a4879bb32a6d89ef93, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P04
+    set: 2
+    number: 4
+    question: "Qual \xE9 a capital do Brasil?"
+    answer: "Bras\xEDlia."
+    questionImage: {fileID: 21300000, guid: 977ad383c2374976bf2d62ca4b77901b, type: 3}
+    answerImage: {fileID: 21300000, guid: 0f1c13068cea42a6b59ac5eebc627b42, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P09
+    reviewNote: ""
+  - id: L3_C02_P05
+    set: 2
+    number: 5
+    question: "Qual \xE9 a cor da lixeira usada para papel na coleta seletiva?"
+    answer: "Azul."
+    questionImage: {fileID: 21300000, guid: 1128df460d234490b0cfdb87257f47e3, type: 3}
+    answerImage: {fileID: 21300000, guid: 069e35f8643d4ed0a82fa10db52f931e, type: 3}
+    avoidWith:
+    - L3_C03_P04
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P06
+    set: 2
+    number: 6
+    question: "Por que um iceberg flutua na \xE1gua?"
+    answer: "Porque o gelo \xE9 menos denso que a \xE1gua."
+    questionImage: {fileID: 21300000, guid: 3447bdc072f04913be2cf5dcaa4abc00, type: 3}
+    answerImage: {fileID: 21300000, guid: 3bcf72bcb6b3428b92779e971fd9c5f8, type: 3}
+    avoidWith:
+    - L3_C05_P05
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P07
+    set: 2
+    number: 7
+    question: "Por que vemos a Lua brilhar no c\xE9u?"
+    answer: "Porque ela reflete a luz do Sol."
+    questionImage: {fileID: 21300000, guid: 41d05bd4714143efaa2d68a1b06afc44, type: 3}
+    answerImage: {fileID: 21300000, guid: 03fb08809c69466b88348c95a6241919, type: 3}
+    avoidWith:
+    - L3_C01_P11
+    - L3_C05_P09
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P08
+    set: 2
+    number: 8
+    question: "Por que \xE9 importante ter uma alimenta\xE7\xE3o equilibrada?"
+    answer: "Porque fornece energia, fortalece a imunidade e mant\xE9m a sa\xFAde."
+    questionImage: {fileID: 21300000, guid: 174a57222d344760879267f176d338bf, type: 3}
+    answerImage: {fileID: 21300000, guid: da5a9a2418d64cf5b52361146ed91c4f, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P06
+    reviewNote: ""
+  - id: L3_C02_P09
+    set: 2
+    number: 9
+    question: "O que \xE9 um vulc\xE3o?"
+    answer: "Uma abertura na Terra por onde saem magma, cinzas e gases."
+    questionImage: {fileID: 21300000, guid: abb8c064760843d6bc15cdc901e2340a, type: 3}
+    answerImage: {fileID: 21300000, guid: 076538ac6c114f4d9927400ce2370593, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P13
+    reviewNote: ""
+  - id: L3_C02_P10
+    set: 2
+    number: 10
+    question: "O que causa os raios durante uma tempestade?"
+    answer: "O ac\xFAmulo de cargas el\xE9tricas nas nuvens."
+    questionImage: {fileID: 21300000, guid: 0c244100c3024529bdc75dc725ce79b8, type: 3}
+    answerImage: {fileID: 21300000, guid: a4d9a8b51c1c4dc997c914219500a28e, type: 3}
+    avoidWith:
+    - L3_C01_P07
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P11
+    set: 2
+    number: 11
+    question: "Qual \xE9 o n\xFAmero representado pelo algarismo romano XVI?"
+    answer: "16."
+    questionImage: {fileID: 21300000, guid: 2aba6e50e7244cb5ae90cdf61dbc79f9, type: 3}
+    answerImage: {fileID: 21300000, guid: 3fecd1aa1230459e94eace1de2ec1b05, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P12
+    set: 2
+    number: 12
+    question: "Como se chama o processo em que a \xE1gua circula na natureza?"
+    answer: "Ciclo da \xE1gua"
+    questionImage: {fileID: 21300000, guid: 1c653bf2514642ddb9fae6b051202eed, type: 3}
+    answerImage: {fileID: 21300000, guid: 67f40b166a8b4318a3a4c4826715ef7b, type: 3}
+    avoidWith:
+    - L3_C01_P04
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P13
+    set: 2
+    number: 13
+    question: "Qual \xE9 a fun\xE7\xE3o do esqueleto no nosso corpo?"
+    answer: "Sustentar o corpo, proteger os \xF3rg\xE3os e ajudar nos movimentos."
+    questionImage: {fileID: 21300000, guid: 2d2c0dacb8774aebb7030f6c72f51ed4, type: 3}
+    answerImage: {fileID: 21300000, guid: 0570d499e8224a13a05c5cbb159d1528, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P05
+    reviewNote: ""
+  - id: L3_C02_P14
+    set: 2
+    number: 14
+    question: "Qual \xE9 o principal bioma do sert\xE3o do Nordeste?"
+    answer: "A Caatinga."
+    questionImage: {fileID: 21300000, guid: 2435e531c5d842dea4b0e2f607e5ccee, type: 3}
+    answerImage: {fileID: 21300000, guid: 71444e6dc33e4833943e71e9aec45eda, type: 3}
+    avoidWith:
+    - L3_C01_P15
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C02_P15
+    set: 2
+    number: 15
+    question: "D\xEA um exemplo de fonte de energia renov\xE1vel."
+    answer: "Energia solar (tamb\xE9m valem e\xF3lica, hidr\xE1ulica ou biomassa)."
+    questionImage: {fileID: 21300000, guid: c381fcfa169744f0bbf8d6805a5beaca, type: 3}
+    answerImage: {fileID: 21300000, guid: 20e1859b01a84b82b43a851db01466a9, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P14
+    reviewNote: ""
+  - id: L3_C02_P16
+    set: 2
+    number: 16
+    question: "Qual \xE9 a import\xE2ncia das abelhas para a natureza?"
+    answer: "Elas fazem a poliniza\xE7\xE3o, que ajuda na reprodu\xE7\xE3o de muitas plantas."
+    questionImage: {fileID: 21300000, guid: 5ff66019011c43f2a2a43f68b4053561, type: 3}
+    answerImage: {fileID: 21300000, guid: 30fba73f65e64cf4a94114e80dec2b9e, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P01
+    set: 3
+    number: 1
+    question: "Qual \xE9 o movimento da Terra que provoca o dia e a noite?"
+    answer: "Rota\xE7\xE3o."
+    questionImage: {fileID: 21300000, guid: e92507b91ec845fcac823dbb21ce5065, type: 3}
+    answerImage: {fileID: 21300000, guid: 4e17d481fffe47dda29911596b6a0b1e, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P01
+    reviewNote: ""
+  - id: L3_C03_P02
+    set: 3
+    number: 2
+    question: "O que as plantas produzem durante a fotoss\xEDntese?"
+    answer: "Oxig\xEAnio (e alimento para elas)."
+    questionImage: {fileID: 21300000, guid: 5107d4b929fc4791973e91e10c42b990, type: 3}
+    answerImage: {fileID: 21300000, guid: ec73ebe7f117469a8709f96b0ed08160, type: 3}
+    avoidWith:
+    - L3_C01_P02
+    - L3_C04_P04
+    - L3_C05_P04
+    available: 1
+    duplicateOf: 
+    reviewNote: "Arte: \"Oxig\xEAnio. (e alimento para ela).\" Pontua\xE7\xE3o e concord\xE2ncia ajustadas; revisar."
+  - id: L3_C03_P03
+    set: 3
+    number: 3
+    question: "Qual \xE9 o nome do processo em que a \xE1gua evapora e volta em forma de chuva?"
+    answer: "Ciclo da \xE1gua."
+    questionImage: {fileID: 21300000, guid: 115e6664230b46a5b3a7788ba94637bc, type: 3}
+    answerImage: {fileID: 21300000, guid: 6329c3af03f94a57b3e7be83cf6e59ca, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C02_P12
+    reviewNote: ""
+  - id: L3_C03_P04
+    set: 3
+    number: 4
+    question: "Qual \xE9 a forma correta de descartar materiais como pl\xE1stico, papel e vidro?"
+    answer: "Pela coleta seletiva (reciclagem)."
+    questionImage: {fileID: 21300000, guid: 20c7e06c63ff486aa63edf57cf61378a, type: 3}
+    answerImage: {fileID: 21300000, guid: b2c2a32731b84e77a60bbb2383043199, type: 3}
+    avoidWith:
+    - L3_C01_P03
+    - L3_C05_P07
+    - L3_C04_P06
+    - L3_C02_P05
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P05
+    set: 3
+    number: 5
+    question: "Qual \xE9 o \xF3rg\xE3o do corpo humano respons\xE1vel por realizar as trocas de gases no ar?"
+    answer: "Os pulm\xF5es."
+    questionImage: {fileID: 21300000, guid: bbc77aa184c04f488ccfe1cb62ea3572, type: 3}
+    answerImage: {fileID: 21300000, guid: 91cdd1cd23be4d11a7de3237ff2a60f3, type: 3}
+    avoidWith:
+    - L3_C05_P04
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P06
+    set: 3
+    number: 6
+    question: "Qual \xE9 a capital do Brasil?"
+    answer: "Bras\xEDlia."
+    questionImage: {fileID: 21300000, guid: 0071a3328c894d308a5101a1db8ed022, type: 3}
+    answerImage: {fileID: 21300000, guid: 58831a8cd745419c881d1d192d741ed0, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P09
+    reviewNote: ""
+  - id: L3_C03_P07
+    set: 3
+    number: 7
+    question: "Qual \xE9 o bioma t\xEDpico do sert\xE3o nordestino?"
+    answer: "A Caatinga."
+    questionImage: {fileID: 21300000, guid: 4d63204572ae4f81a1805a2fb67fecb5, type: 3}
+    answerImage: {fileID: 21300000, guid: a3473f6ecd724087b42530944bd01cd7, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C02_P14
+    reviewNote: ""
+  - id: L3_C03_P08
+    set: 3
+    number: 8
+    question: "Em que continente fica o Egito?"
+    answer: "Na \xC1frica."
+    questionImage: {fileID: 21300000, guid: 14eafa32131d405481531798900b58ea, type: 3}
+    answerImage: {fileID: 21300000, guid: 70641f4c62434eb4a7e19e4ebe5a9801, type: 3}
+    avoidWith:
+    - L3_C05_P01
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P09
+    set: 3
+    number: 9
+    question: "Qual \xE9 a principal import\xE2ncia de ter uma alimenta\xE7\xE3o equilibrada?"
+    answer: "Manter a sa\xFAde, dar energia e prevenir doen\xE7as."
+    questionImage: {fileID: 21300000, guid: c50ef557e5264994aad5d795c1f72b1b, type: 3}
+    answerImage: {fileID: 21300000, guid: 01cb85df669141388a39d505d23912a1, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P06
+    reviewNote: ""
+  - id: L3_C03_P10
+    set: 3
+    number: 10
+    question: "Como \xE9 chamado o conjunto de seres vivos ligados pela alimenta\xE7\xE3o na natureza?"
+    answer: "Cadeia alimentar."
+    questionImage: {fileID: 21300000, guid: c70879c175534e6fa22bf3d9f462d02f, type: 3}
+    answerImage: {fileID: 21300000, guid: 059abcdede234ba68e9238c2acdabaa4, type: 3}
+    avoidWith:
+    - L3_C05_P13
+    available: 1
+    duplicateOf: 
+    reviewNote: "Arte: \"natueeza\" (erro de digita\xE7\xE3o na imagem); texto do jogo corrigido para \"natureza\"."
+  - id: L3_C03_P11
+    set: 3
+    number: 11
+    question: "Qual \xE9 a principal fonte de energia do planeta Terra?"
+    answer: "O Sol."
+    questionImage: {fileID: 21300000, guid: ca97ec4ad0f24608aa00df21baa58cf9, type: 3}
+    answerImage: {fileID: 21300000, guid: 7e7273f6a8664f39a90f9d05751e67c2, type: 3}
+    avoidWith:
+    - L3_C01_P14
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P12
+    set: 3
+    number: 12
+    question: "Qual \xE9 a unidade usada para medir a energia el\xE9trica consumida em casa?"
+    answer: "Quilowatt-hora (kWh)."
+    questionImage: {fileID: 21300000, guid: a9ba89e2102843edab352efbd3b11c03, type: 3}
+    answerImage: {fileID: 21300000, guid: 6b13da9574d44fc3a3c868f09135edc6, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P13
+    set: 3
+    number: 13
+    question: "O que mant\xE9m a Lua girando em torno da Terra?"
+    answer: "A for\xE7a da gravidade."
+    questionImage: {fileID: 21300000, guid: 7cc37db9e4c0415ebf2927b8a2d00018, type: 3}
+    answerImage: {fileID: 21300000, guid: ddf6bd10e61a4a079c28173e74cfa9f8, type: 3}
+    avoidWith:
+    - L3_C05_P09
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P14
+    set: 3
+    number: 14
+    question: "Por que \xE9 importante economizar \xE1gua no dia a dia?"
+    answer: "Porque a \xE1gua \xE9 um recurso natural essencial e pode faltar."
+    questionImage: {fileID: 21300000, guid: ebd1c14e54c44d4ea4887c9b0fd4c013, type: 3}
+    answerImage: {fileID: 21300000, guid: aa1eac70e3d24a63bc3766598af76212, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P10
+    reviewNote: ""
+  - id: L3_C03_P15
+    set: 3
+    number: 15
+    question: "Em que ano o Brasil foi \u201Cdescoberto\u201D pelos portugueses?"
+    answer: "Em 1500."
+    questionImage: {fileID: 21300000, guid: 01d53875f7aa4e238e6c9c1a4318e402, type: 3}
+    answerImage: {fileID: 21300000, guid: adad166adeac43799e51bdf4615d706a, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C03_P16
+    set: 3
+    number: 16
+    question: "O que acontece com a temperatura do planeta quando h\xE1 aumento do efeito estufa?"
+    answer: "Ela aumenta, causando o aquecimento global."
+    questionImage: {fileID: 21300000, guid: d4c305dcd9fc4538bf4d7eb33ec3208f, type: 3}
+    answerImage: {fileID: 21300000, guid: 00b4830c2a3544b2b82ded27525c06d9, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P01
+    set: 4
+    number: 1
+    question: "Qual movimento da Terra \xE9 respons\xE1vel pela altern\xE2ncia dos dias e das noites?"
+    answer: "Movimento de rota\xE7\xE3o."
+    questionImage: {fileID: 21300000, guid: be2b6de6e7cc456e85439539998df401, type: 3}
+    answerImage: {fileID: 21300000, guid: b20e39afa1864c1686a0764fbaa2b708, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P01
+    reviewNote: ""
+  - id: L3_C04_P02
+    set: 4
+    number: 2
+    question: "Como se chama o processo em que a \xE1gua evapora, forma nuvens e volta em forma de chuva?"
+    answer: "Ciclo da \xE1gua."
+    questionImage: {fileID: 21300000, guid: b256d66cb40f44b08edb11ab3f7ac292, type: 3}
+    answerImage: {fileID: 21300000, guid: 43707756a3dc4f8fb236cb73404501c3, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C02_P12
+    reviewNote: ""
+  - id: L3_C04_P03
+    set: 4
+    number: 3
+    question: "O que s\xE3o os raios?"
+    answer: "Descargas el\xE9tricas que ocorrem na atmosfera."
+    questionImage: {fileID: 21300000, guid: b10b30918b6043eb895006f8abe15197, type: 3}
+    answerImage: {fileID: 21300000, guid: a2de6f040c6a459f93dd82e455a22664, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P07
+    reviewNote: ""
+  - id: L3_C04_P04
+    set: 4
+    number: 4
+    question: "Qual \xE9 o nome do processo que as plantas usam para produzir seu pr\xF3prio alimento?"
+    answer: "Fotoss\xEDntese."
+    questionImage: {fileID: 21300000, guid: 5fa9eff953474c628bf5cee7b1f007f0, type: 3}
+    answerImage: {fileID: 21300000, guid: 3d6e2aa318564839882a5274d307b75a, type: 3}
+    avoidWith:
+    - L3_C01_P02
+    - L3_C03_P02
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P05
+    set: 4
+    number: 5
+    question: "Qual \xE9 a principal fonte de energia do nosso planeta?"
+    answer: "O Sol."
+    questionImage: {fileID: 21300000, guid: d41fd61cc37d41c893200b573df27c6d, type: 3}
+    answerImage: {fileID: 21300000, guid: f13026ac32f748c98688cb97752ab312, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C03_P11
+    reviewNote: ""
+  - id: L3_C04_P06
+    set: 4
+    number: 6
+    question: "Qual a import\xE2ncia da separa\xE7\xE3o do lixo?"
+    answer: "Facilita a reciclagem e diminui a polui\xE7\xE3o."
+    questionImage: {fileID: 21300000, guid: c7aaf730c6534e108a9ee1837da996de, type: 3}
+    answerImage: {fileID: 21300000, guid: ac92a74200ef453ab3ff46fec87aaf0e, type: 3}
+    avoidWith:
+    - L3_C01_P03
+    - L3_C05_P07
+    - L3_C03_P04
+    - L3_C04_P12
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P07
+    set: 4
+    number: 7
+    question: "Qual \xE9 a fun\xE7\xE3o do esqueleto humano?"
+    answer: "Sustentar o corpo, proteger os \xF3rg\xE3os e permitir o movimento."
+    questionImage: {fileID: 21300000, guid: 616c03c7e98940209e003f9474fb0582, type: 3}
+    answerImage: {fileID: 21300000, guid: d8bc274c67e14292a5527f2984743a35, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P05
+    reviewNote: ""
+  - id: L3_C04_P08
+    set: 4
+    number: 8
+    question: "Por que \xE9 importante beber \xE1gua todos os dias?"
+    answer: "Mant\xE9m o corpo hidratado e ajuda no bom funcionamento do organismo."
+    questionImage: {fileID: 21300000, guid: d9e94373116c49d8a51e8746e9b0b091, type: 3}
+    answerImage: {fileID: 21300000, guid: fc6bb5fbc9cc477cbbf2b035054f0e75, type: 3}
+    avoidWith:
+    - L3_C05_P03
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P09
+    set: 4
+    number: 9
+    question: "Qual \xE9 a capital do Brasil?"
+    answer: "Bras\xEDlia."
+    questionImage: {fileID: 21300000, guid: 05133a03e53c40a2bb5cb92f75246e0f, type: 3}
+    answerImage: {fileID: 21300000, guid: 6aab54f81c44469d93dfc14c4baaba6f, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P09
+    reviewNote: ""
+  - id: L3_C04_P10
+    set: 4
+    number: 10
+    question: "Como se chama uma alimenta\xE7\xE3o variada e equilibrada que faz bem \xE0 sa\xFAde?"
+    answer: "Alimenta\xE7\xE3o saud\xE1vel."
+    questionImage: {fileID: 21300000, guid: 736820bfe96a49e2b872a9ec28c9659f, type: 3}
+    answerImage: {fileID: 21300000, guid: 5c50df2125c840f2908b3bed5c025140, type: 3}
+    avoidWith:
+    - L3_C01_P06
+    - L3_C05_P08
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P11
+    set: 4
+    number: 11
+    question: "Qual \xE9 o maior planeta do Sistema Solar?"
+    answer: "J\xFApiter."
+    questionImage: {fileID: 21300000, guid: de62ff6162cc4f36b857d10e6a43a078, type: 3}
+    answerImage: {fileID: 21300000, guid: c1943e46414b40e485011b67589aface, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C02_P01
+    reviewNote: ""
+  - id: L3_C04_P12
+    set: 4
+    number: 12
+    question: "Como podemos reduzir o volume do lixo antes de descart\xE1-lo?"
+    answer: "Amassando as embalagens (como garrafas pl\xE1sticas)."
+    questionImage: {fileID: 21300000, guid: 92ca6d8992ef400cbf4b29d4a3bb9211, type: 3}
+    answerImage: {fileID: 21300000, guid: 34c930c54fc24fa2994e4a86f49b1e5c, type: 3}
+    avoidWith:
+    - L3_C01_P03
+    - L3_C04_P06
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P13
+    set: 4
+    number: 13
+    question: "Qual \xE9 a fun\xE7\xE3o das ra\xEDzes das plantas?"
+    answer: "Fixar a planta no solo e absorver \xE1gua e nutrientes."
+    questionImage: {fileID: 21300000, guid: 8c480c90f2914bfa9c8640649f6f7d66, type: 3}
+    answerImage: {fileID: 21300000, guid: 3d211ab8cf1243e9bea395238ffabb49, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P14
+    set: 4
+    number: 14
+    question: "Qual \xE9 a dire\xE7\xE3o oposta ao Norte?"
+    answer: "Sul."
+    questionImage: {fileID: 21300000, guid: e8e446aebd5c4aed94b4baedbd967954, type: 3}
+    answerImage: {fileID: 21300000, guid: dbe81e2d27df4bcb964417674ab157aa, type: 3}
+    avoidWith:
+    - L3_C01_P12
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P15
+    set: 4
+    number: 15
+    question: "Como \xE9 chamado o tipo de usina que gera energia usando a for\xE7a da \xE1gua?"
+    answer: "Usina hidrel\xE9trica."
+    questionImage: {fileID: 21300000, guid: 56b2efd2c45f49e989615757a4243c76, type: 3}
+    answerImage: {fileID: 21300000, guid: 115d1409ae18484596f7c062842406f8, type: 3}
+    avoidWith:
+    - L3_C01_P14
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C04_P16
+    set: 4
+    number: 16
+    question: "Qual \xE9 a principal vantagem de ler livros regularmente?"
+    answer: "Amplia o conhecimento e melhora a compreens\xE3o."
+    questionImage: {fileID: 21300000, guid: 8b22671a09c54f5c9df0dd0de19bdce6, type: 3}
+    answerImage: {fileID: 21300000, guid: 00cae275129f4bd3aa7c003fcfb9f5f1, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P08
+    reviewNote: ""
+  - id: L3_C05_P01
+    set: 5
+    number: 1
+    question: "Qual \xE9 o maior continente do mundo?"
+    answer: "\xC1sia."
+    questionImage: {fileID: 21300000, guid: c4296d57803f4d2690a8d7189483b781, type: 3}
+    answerImage: {fileID: 21300000, guid: 4a1c04177c5644ae8b5f08750c9fe3a1, type: 3}
+    avoidWith:
+    - L3_C03_P08
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P02
+    set: 5
+    number: 2
+    question: "Qual fonte de energia \xE9 renov\xE1vel e ajuda a reduzir a polui\xE7\xE3o?"
+    answer: "Energia solar."
+    questionImage: {fileID: 21300000, guid: 84937556e8fb4c6b9c8cc64e393aa06d, type: 3}
+    answerImage: {fileID: 21300000, guid: 274979247c9c4f65b928e96823d0b602, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P14
+    reviewNote: ""
+  - id: L3_C05_P03
+    set: 5
+    number: 3
+    question: "Quantos copos de \xE1gua, em m\xE9dia, uma crian\xE7a deve beber por dia?"
+    answer: "Cerca de 6 a 8 copos."
+    questionImage: {fileID: 21300000, guid: 9d7124553d0a4a0c8a59a39d21a49aa1, type: 3}
+    answerImage: {fileID: 21300000, guid: d7ad467a3fac4f29a870dbe2a486e2f6, type: 3}
+    avoidWith:
+    - L3_C04_P08
+    available: 1
+    duplicateOf: 
+    reviewNote: "Valor de refer\xEAncia aproximado; revisar com a equipe pedag\xF3gica."
+  - id: L3_C05_P04
+    set: 5
+    number: 4
+    question: "A Amaz\xF4nia \xE9 conhecida como o qu\xEA?"
+    answer: "O pulm\xE3o do mundo."
+    questionImage: {fileID: 21300000, guid: 97b74650bbfd47c19fb2c1abe1a40d57, type: 3}
+    answerImage: {fileID: 21300000, guid: 455fd4ece9154e1dbf8fe306d108e47d, type: 3}
+    avoidWith:
+    - L3_C03_P05
+    - L3_C03_P02
+    available: 1
+    duplicateOf: 
+    reviewNote: "Express\xE3o popular; a floresta consome boa parte do oxig\xEAnio que produz. Revisar com a equipe pedag\xF3gica."
+  - id: L3_C05_P05
+    set: 5
+    number: 5
+    question: "Qual \xE9 o estado f\xEDsico da \xE1gua quando ela se transforma em gelo?"
+    answer: "Estado s\xF3lido."
+    questionImage: {fileID: 21300000, guid: 4be7eeeab89448848b5955af426913c1, type: 3}
+    answerImage: {fileID: 21300000, guid: 59105b395ad1456898dd8ff5e4aa5d3e, type: 3}
+    avoidWith:
+    - L3_C01_P04
+    - L3_C02_P06
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P06
+    set: 5
+    number: 6
+    question: "Qual \xE9 a capital do Brasil?"
+    answer: "Bras\xEDlia."
+    questionImage: {fileID: 21300000, guid: 7e3869b1a1f34728bebac44780b05e0e, type: 3}
+    answerImage: {fileID: 21300000, guid: 11cf35ba3ff743d09d411cb67fb98b00, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P09
+    reviewNote: ""
+  - id: L3_C05_P07
+    set: 5
+    number: 7
+    question: "O que \xE9 reciclagem?"
+    answer: "\xC9 o reaproveitamento de materiais para produzir novos produtos."
+    questionImage: {fileID: 21300000, guid: 4416e5e9b3374b9b8cffc6c7912a60b9, type: 3}
+    answerImage: {fileID: 21300000, guid: ef1b6a93001c46e69d5d416259ccd84b, type: 3}
+    avoidWith:
+    - L3_C01_P03
+    - L3_C04_P06
+    - L3_C03_P04
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P08
+    set: 5
+    number: 8
+    question: "Por que devemos comer frutas, verduras e legumes?"
+    answer: "Porque fornecem vitaminas e nutrientes que deixam o corpo mais forte e saud\xE1vel."
+    questionImage: {fileID: 21300000, guid: 6175871d2025487fa9f97e33758b926c, type: 3}
+    answerImage: {fileID: 21300000, guid: 2d7854b6b81148f88d71b8956377c5ff, type: 3}
+    avoidWith:
+    - L3_C01_P06
+    - L3_C04_P10
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P09
+    set: 5
+    number: 9
+    question: "Por que a Lua muda de forma durante o m\xEAs?"
+    answer: "Porque ela gira em torno da Terra, e vemos partes diferentes iluminadas pelo Sol."
+    questionImage: {fileID: 21300000, guid: d1a2686363854f55b79c1d879a632f54, type: 3}
+    answerImage: {fileID: 21300000, guid: d26631092db743388eb3e872d9cf3de8, type: 3}
+    avoidWith:
+    - L3_C01_P11
+    - L3_C02_P07
+    - L3_C03_P13
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P10
+    set: 5
+    number: 10
+    question: "O que \xE9 um vulc\xE3o?"
+    answer: "\xC9 uma abertura na Terra por onde saem lava, gases e rochas."
+    questionImage: {fileID: 21300000, guid: 89ebb456b5414d48b6e8ebe721621bba, type: 3}
+    answerImage: {fileID: 21300000, guid: 86e9b45872d945e3843f6b340f540f30, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P13
+    reviewNote: ""
+  - id: L3_C05_P11
+    set: 5
+    number: 11
+    question: "Qual for\xE7a \xE9 respons\xE1vel por colocar o balan\xE7o em movimento?"
+    answer: "A for\xE7a de empurrar (for\xE7a muscular)."
+    questionImage: {fileID: 21300000, guid: 8eb7f5971eb54a9d80563deedc4ade8f, type: 3}
+    answerImage: {fileID: 21300000, guid: 66a14210761e4f71900af9c994e85a20, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: "Formula\xE7\xE3o pouco usual; revisar com a equipe pedag\xF3gica."
+  - id: L3_C05_P12
+    set: 5
+    number: 12
+    question: "Qual \xE9 a fun\xE7\xE3o do esqueleto humano?"
+    answer: "Sustentar o corpo, proteger os \xF3rg\xE3os e permitir o movimento."
+    questionImage: {fileID: 21300000, guid: 555acc9960fc40da8427830584696495, type: 3}
+    answerImage: {fileID: 21300000, guid: 3d6bbb9e7ce44c79bda7a479a4e4084e, type: 3}
+    avoidWith: []
+    available: 0
+    duplicateOf: L3_C01_P05
+    reviewNote: ""
+  - id: L3_C05_P13
+    set: 5
+    number: 13
+    question: "O que \xE9 biodiversidade?"
+    answer: "\xC9 a variedade de seres vivos de um lugar, como animais, plantas e microrganismos."
+    questionImage: {fileID: 21300000, guid: 9d7006a9ac0f426696f2edc42d080e13, type: 3}
+    answerImage: {fileID: 21300000, guid: 51ba229a04814597b485d82a94e80c7f, type: 3}
+    avoidWith:
+    - L3_C03_P10
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P14
+    set: 5
+    number: 14
+    question: "O que \xE9 o vento?"
+    answer: "\xC9 o movimento do ar na atmosfera."
+    questionImage: {fileID: 21300000, guid: 7ce81f712837439a83ff5e9b8a6b6872, type: 3}
+    answerImage: {fileID: 21300000, guid: cbee6e110afc44cc99f1821a8f0d526e, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P15
+    set: 5
+    number: 15
+    question: "O que s\xE3o constela\xE7\xF5es?"
+    answer: "S\xE3o conjuntos de estrelas que formam desenhos no c\xE9u."
+    questionImage: {fileID: 21300000, guid: 086ab2819a91483fa22411e5270e3021, type: 3}
+    answerImage: {fileID: 21300000, guid: 5c9dd79bd2ce49f59cb555ee4d53e207, type: 3}
+    avoidWith: []
+    available: 1
+    duplicateOf: 
+    reviewNote: ""
+  - id: L3_C05_P16
+    set: 5
+    number: 16
+    question: "Por que existem as esta\xE7\xF5es do ano?"
+    answer: "Porque a Terra \xE9 inclinada e gira ao redor do Sol."
+    questionImage: {fileID: 21300000, guid: 5f1bc85170c442de8c00820b86e9b64c, type: 3}
+    answerImage: {fileID: 21300000, guid: 2e9102bd63c94fe7b41957dab55a0a5c, type: 3}
+    avoidWith:
+    - L3_C01_P01
+    available: 1
+    duplicateOf: 
+    reviewNote: ""

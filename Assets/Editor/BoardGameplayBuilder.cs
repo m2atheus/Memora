@@ -313,6 +313,10 @@ namespace Memora.Editor
             var challenge = overlay.AddComponent<MemoryChallenge>(); SetArray(challenge, "cardPool", cardPool); SetArray(challenge, "cards", cards); Set(challenge, "grid", grid);
             // Houses 1-5: identical pairs of the educational cards.
             Set(challenge, "firstPhaseBank", AssetDatabase.LoadAssetAtPath<EducationalCardBank>(DataFolder + "/CartasEducativasFase1.asset"));
+            // Houses 6-10: "Memória das Conexões", pairs of different cards with a logical relation.
+            Set(challenge, "connectionBank", AssetDatabase.LoadAssetAtPath<ConnectionCardBank>(DataFolder + "/CartasConexoesFase2.asset"));
+            // Houses 11-15: "Perguntas e Respostas", a question and the card with its answer.
+            Set(challenge, "quizBank", AssetDatabase.LoadAssetAtPath<QuizCardBank>(DataFolder + "/CartasPerguntasFase3.asset"));
             Set(controller, "challenge", challenge); Set(ui, "challengeOverlay", overlay); Set(ui, "challengeTitle", title);
             Set(ui, "challengeInstructions", instructions); Set(ui, "challengeFeedback", feedback); Set(ui, "challengePauseButton", pause);
             overlay.SetActive(false);

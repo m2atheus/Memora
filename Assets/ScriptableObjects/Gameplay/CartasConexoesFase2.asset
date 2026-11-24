@@ -1,0 +1,899 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ecc49f2c9bda4202b09f0070bebccbfa, type: 3}
+  m_Name: CartasConexoesFase2
+  m_EditorClassIdentifier: Memora.Runtime::Memora.Gameplay.ConnectionCardBank
+  pairs:
+  - id: chave-fechadura
+    group: cotidiano
+    relation: "Objeto e onde ele \xE9 usado"
+    explanation: "A chave permite abrir ou fechar uma fechadura."
+    first:
+      id: chave
+      displayName: "Chave"
+      image: {fileID: 21300000, guid: 7135e67b7acc4c17a9ace6e36ea65711, type: 3}
+    second:
+      id: fechadura
+      displayName: "Fechadura"
+      image: {fileID: 21300000, guid: 9a06da830c144ccc99970e04a95f77d5, type: 3}
+    avoidWith:
+    - carro-garagem
+    phase: 2
+    available: 1
+  - id: cama-sono
+    group: cotidiano
+    relation: "Lugar e a\xE7\xE3o"
+    explanation: "Na cama, descansamos e temos uma boa noite de sono."
+    first:
+      id: cama
+      displayName: "Cama"
+      image: {fileID: 21300000, guid: ce68c51fa6024b5bba761a14c5f5fae3, type: 3}
+    second:
+      id: sono
+      displayName: "Sono"
+      image: {fileID: 21300000, guid: 3160e2cbcd264d73a4859c2dccf3a0b7, type: 3}
+    avoidWith:
+    - lanterna-escuro
+    phase: 2
+    available: 1
+  - id: copo-suco
+    group: cotidiano
+    relation: "Recipiente e conte\xFAdo"
+    explanation: "Usamos o copo para beber suco e outras bebidas."
+    first:
+      id: copo
+      displayName: "Copo"
+      image: {fileID: 21300000, guid: d98bfd084bb9412993084e1adb6c144f, type: 3}
+    second:
+      id: suco
+      displayName: "Suco"
+      image: {fileID: 21300000, guid: afda60c3de91480880f3b9339ec76d04, type: 3}
+    avoidWith:
+    - geladeira-comida
+    phase: 2
+    available: 1
+  - id: escova-cabelo
+    group: cotidiano
+    relation: "Objeto e onde ele \xE9 usado"
+    explanation: "A escova serve para pentear e desembara\xE7ar o cabelo."
+    first:
+      id: escova
+      displayName: "Escova"
+      image: {fileID: 21300000, guid: 59eaad5517d341ffb5cf183a486fdb0d, type: 3}
+    second:
+      id: cabelo
+      displayName: "Cabelo"
+      image: {fileID: 21300000, guid: 63ca59187e6d4b81aedb37f76dd7a503, type: 3}
+    avoidWith:
+    - vassoura-limpeza
+    phase: 2
+    available: 1
+  - id: sapato-pe
+    group: cotidiano
+    relation: "Objeto e parte do corpo"
+    explanation: "O sapato protege os p\xE9s quando caminhamos."
+    first:
+      id: sapato
+      displayName: "Sapato"
+      image: {fileID: 21300000, guid: 99a41b5b71d14e89847991bc9cb86f10, type: 3}
+    second:
+      id: pe
+      displayName: "P\xE9"
+      image: {fileID: 21300000, guid: 55d4ea841d564f2e9a66294f2cb66ec6, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: panela-sopa
+    group: cotidiano
+    relation: "Utens\xEDlio e alimento"
+    explanation: "A panela \xE9 usada para cozinhar a sopa no fog\xE3o."
+    first:
+      id: panela
+      displayName: "Panela"
+      image: {fileID: 21300000, guid: 3e0fc88f4a4046e5b15753ad7aac29d4, type: 3}
+    second:
+      id: sopa
+      displayName: "Sopa"
+      image: {fileID: 21300000, guid: 5014de46caaf4cc2b203e8fe624aee01, type: 3}
+    avoidWith:
+    - chef-receita
+    - geladeira-comida
+    - forno-bolo
+    phase: 2
+    available: 1
+  - id: vassoura-limpeza
+    group: cotidiano
+    relation: "Objeto e fun\xE7\xE3o"
+    explanation: "A vassoura ajuda na limpeza, varrendo o ch\xE3o."
+    first:
+      id: vassoura
+      displayName: "Vassoura"
+      image: {fileID: 21300000, guid: d3b8af573f244908b53cf1583fdb7e2a, type: 3}
+    second:
+      id: limpeza
+      displayName: "Limpeza"
+      image: {fileID: 21300000, guid: 77d60785d87047be975fd3c3643b900e, type: 3}
+    avoidWith:
+    - escova-cabelo
+    phase: 2
+    available: 1
+  - id: geladeira-comida
+    group: cotidiano
+    relation: "Objeto e o que ele conserva"
+    explanation: "A geladeira conserva os alimentos frescos por mais tempo."
+    first:
+      id: geladeira
+      displayName: "Geladeira"
+      image: {fileID: 21300000, guid: f8042c6074384907a58d7db27a5be478, type: 3}
+    second:
+      id: comida
+      displayName: "Comida"
+      image: {fileID: 21300000, guid: cfb2d00f377f435d919adf567058238c, type: 3}
+    avoidWith:
+    - copo-suco
+    - panela-sopa
+    - chef-receita
+    - pinguim-gelo
+    phase: 2
+    available: 1
+  - id: onibus-ponto
+    group: transportes
+    relation: "Ve\xEDculo e lugar"
+    explanation: "O \xF4nibus para no ponto para as pessoas subirem e descerem."
+    first:
+      id: onibus
+      displayName: "\xD4nibus"
+      image: {fileID: 21300000, guid: d8f27264698e4f068499e97c0ff40f7f, type: 3}
+    second:
+      id: ponto
+      displayName: "Ponto"
+      image: {fileID: 21300000, guid: ec689a7bfe4c42d5903479a1b0f3d94d, type: 3}
+    avoidWith:
+    - mapa-viagem
+    phase: 2
+    available: 1
+  - id: trem-trilho
+    group: transportes
+    relation: "Ve\xEDculo e caminho"
+    explanation: "O trem se desloca sobre trilhos."
+    first:
+      id: trem
+      displayName: "Trem"
+      image: {fileID: 21300000, guid: c7259463e7ff482bbab706a6d9a3b076, type: 3}
+    second:
+      id: trilho
+      displayName: "Trilho"
+      image: {fileID: 21300000, guid: ddd6a62cfcd14510bbc0f4dbd9ff1ea7, type: 3}
+    avoidWith:
+    - mapa-viagem
+    phase: 2
+    available: 1
+  - id: aviao-aeroporto
+    group: transportes
+    relation: "Ve\xEDculo e lugar"
+    explanation: "O aeroporto \xE9 o local onde avi\xF5es decolam e pousam."
+    first:
+      id: aviao
+      displayName: "Avi\xE3o"
+      image: {fileID: 21300000, guid: 58ff9189b0264a92a492cf35384de4e3, type: 3}
+    second:
+      id: aeroporto
+      displayName: "Aeroporto"
+      image: {fileID: 21300000, guid: 9b25f95d0dff44139236161557df8ff5, type: 3}
+    avoidWith:
+    - helicoptero-heliponto
+    - mapa-viagem
+    phase: 2
+    available: 1
+  - id: barco-porto
+    group: transportes
+    relation: "Ve\xEDculo e lugar"
+    explanation: "O porto \xE9 o lugar onde os barcos chegam, param e partem."
+    first:
+      id: barco
+      displayName: "Barco"
+      image: {fileID: 21300000, guid: 928ac7d049884105817b87d61d2cb70f, type: 3}
+    second:
+      id: porto
+      displayName: "Porto"
+      image: {fileID: 21300000, guid: d038bb0534804a6b957d8e60f535cd7d, type: 3}
+    avoidWith:
+    - sapo-lago
+    - mapa-viagem
+    - farol-navio
+    - guarda-sol-praia
+    - vento-catavento
+    phase: 2
+    available: 1
+  - id: carro-garagem
+    group: transportes
+    relation: "Ve\xEDculo e lugar"
+    explanation: "A garagem \xE9 o lugar onde o carro fica guardado."
+    first:
+      id: carro
+      displayName: "Carro"
+      image: {fileID: 21300000, guid: 9970a583e3694193b65b36e3d7d701e1, type: 3}
+    second:
+      id: garagem
+      displayName: "Garagem"
+      image: {fileID: 21300000, guid: 2ef333a5789f4fa7b4e2f0927ef5bfdd, type: 3}
+    avoidWith:
+    - chave-fechadura
+    - moto-capacete
+    - mecanico-ferramenta
+    - bicicleta-ciclovia
+    phase: 2
+    available: 1
+  - id: helicoptero-heliponto
+    group: transportes
+    relation: "Ve\xEDculo e lugar"
+    explanation: "O heliponto \xE9 o local onde o helic\xF3ptero pousa e decola."
+    first:
+      id: helicoptero
+      displayName: "Helic\xF3ptero"
+      image: {fileID: 21300000, guid: d593d4ac34444c02bd8c66fddfc6f87a, type: 3}
+    second:
+      id: heliponto
+      displayName: "Heliponto"
+      image: {fileID: 21300000, guid: 5f9dbeb1e1374eab90381dbfa1e010f8, type: 3}
+    avoidWith:
+    - aviao-aeroporto
+    - mapa-viagem
+    phase: 2
+    available: 1
+  - id: bicicleta-ciclovia
+    group: transportes
+    relation: "Ve\xEDculo e caminho"
+    explanation: "A ciclovia \xE9 um caminho feito para andar de bicicleta com seguran\xE7a."
+    first:
+      id: bicicleta
+      displayName: "Bicicleta"
+      image: {fileID: 21300000, guid: 99d51cacb45b486299a20e215e15e208, type: 3}
+    second:
+      id: ciclovia
+      displayName: "Ciclovia"
+      image: {fileID: 21300000, guid: 0166fbc64afa49acb70c96101ba74bed, type: 3}
+    avoidWith:
+    - carro-garagem
+    - moto-capacete
+    phase: 2
+    available: 1
+  - id: moto-capacete
+    group: transportes
+    relation: "Ve\xEDculo e prote\xE7\xE3o"
+    explanation: "Quem anda de moto usa capacete para proteger a cabe\xE7a."
+    first:
+      id: moto
+      displayName: "Moto"
+      image: {fileID: 21300000, guid: b92ad32492fe49baa60b3dac46c47dd2, type: 3}
+    second:
+      id: capacete
+      displayName: "Capacete"
+      image: {fileID: 21300000, guid: 9f24f0f773c74d89891b7f5266754bcc, type: 3}
+    avoidWith:
+    - carro-garagem
+    - bicicleta-ciclovia
+    - mecanico-ferramenta
+    phase: 2
+    available: 1
+  - id: macaco-banana
+    group: animais
+    relation: "Animal e alimento"
+    explanation: "Os macacos comem frutas, como a banana."
+    first:
+      id: macaco
+      displayName: "Macaco"
+      image: {fileID: 21300000, guid: 003b1cee0629451aabc6e6160182f35d, type: 3}
+    second:
+      id: banana
+      displayName: "Banana"
+      image: {fileID: 21300000, guid: f265119abdb34507be4f485b241281f0, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: coelho-cenoura
+    group: animais
+    relation: "Animal e alimento"
+    explanation: "Os coelhos comem vegetais, como a cenoura."
+    first:
+      id: coelho
+      displayName: "Coelho"
+      image: {fileID: 21300000, guid: 99d633df7ebb4aab94cbda84fe7ab24a, type: 3}
+    second:
+      id: cenoura
+      displayName: "Cenoura"
+      image: {fileID: 21300000, guid: ea46b2423b3b427dbcc37293cd313cfb, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: panda-bambu
+    group: animais
+    relation: "Animal e alimento"
+    explanation: "O bambu \xE9 um dos principais alimentos dos pandas."
+    first:
+      id: panda
+      displayName: "Panda"
+      image: {fileID: 21300000, guid: a6b533a84ecc43db8a215f7a583f1313, type: 3}
+    second:
+      id: bambu
+      displayName: "Bambu"
+      image: {fileID: 21300000, guid: cd820b7299f8447098644534cc3fff94, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: pinguim-gelo
+    group: animais
+    relation: "Animal e ambiente"
+    explanation: "Muitos pinguins vivem em lugares frios, cheios de gelo."
+    first:
+      id: pinguim
+      displayName: "Pinguim"
+      image: {fileID: 21300000, guid: 8ec7a3468da9455686f48d5ceb65ee32, type: 3}
+    second:
+      id: gelo
+      displayName: "Gelo"
+      image: {fileID: 21300000, guid: f73785b29eb547dd843fd6e1b5587267, type: 3}
+    avoidWith:
+    - geladeira-comida
+    phase: 2
+    available: 1
+  - id: sapo-lago
+    group: animais
+    relation: "Animal e ambiente"
+    explanation: "O sapo vive perto de lagos e coloca seus ovos na \xE1gua."
+    first:
+      id: sapo
+      displayName: "Sapo"
+      image: {fileID: 21300000, guid: 5d3a1efcf4824f8ea76aa797f9d72dc5, type: 3}
+    second:
+      id: lago
+      displayName: "Lago"
+      image: {fileID: 21300000, guid: e35310a0245048ac9345cd4a49115cf8, type: 3}
+    avoidWith:
+    - barco-porto
+    - tartaruga-casco
+    phase: 2
+    available: 1
+  - id: aranha-teia
+    group: animais
+    relation: "Animal e o que ele produz"
+    explanation: "A aranha tece a teia com fios que ela mesma produz."
+    first:
+      id: aranha
+      displayName: "Aranha"
+      image: {fileID: 21300000, guid: 9a0cf38992a64d488b9002e82e3b66b7, type: 3}
+    second:
+      id: teia
+      displayName: "Teia"
+      image: {fileID: 21300000, guid: 25aeddac2b4d4da689c71be0a7027237, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: cachorro-casinha
+    group: animais
+    relation: "Animal e abrigo"
+    explanation: "A casinha \xE9 o abrigo onde o cachorro descansa."
+    first:
+      id: cachorro
+      displayName: "Cachorro"
+      image: {fileID: 21300000, guid: c4aef20e84644ab5bf2f1b96402cb5a0, type: 3}
+    second:
+      id: casinha
+      displayName: "Casinha"
+      image: {fileID: 21300000, guid: be2f5f9ed9c84a289969abcbbd4ea85d, type: 3}
+    avoidWith:
+    - gato-novelo
+    phase: 2
+    available: 1
+  - id: gato-novelo
+    group: animais
+    relation: "Animal e brincadeira"
+    explanation: "Os gatos adoram brincar com novelos de l\xE3."
+    first:
+      id: gato
+      displayName: "Gato"
+      image: {fileID: 21300000, guid: c90b37a6afa744d696a0fb378b21c5ad, type: 3}
+    second:
+      id: novelo
+      displayName: "Novelo"
+      image: {fileID: 21300000, guid: e2974f4ba4de4e7387523333d1bf2a2f, type: 3}
+    avoidWith:
+    - cachorro-casinha
+    - costureira-linha
+    phase: 2
+    available: 1
+  - id: biblioteca-livros
+    group: conhecimento
+    relation: "Lugar e o que ele guarda"
+    explanation: "A biblioteca guarda muitos livros para ler e pesquisar."
+    first:
+      id: biblioteca
+      displayName: "Biblioteca"
+      image: {fileID: 21300000, guid: 8b602fa292dd47feb72ec9a2c47ea2ed, type: 3}
+    second:
+      id: livros
+      displayName: "Livros"
+      image: {fileID: 21300000, guid: 2499a8cac5be45b99660ad1db37b86e1, type: 3}
+    avoidWith:
+    - mochila-caderno
+    phase: 2
+    available: 1
+  - id: computador-teclado
+    group: conhecimento
+    relation: "Equipamento e acess\xF3rio"
+    explanation: "Usamos o teclado para digitar no computador."
+    first:
+      id: computador
+      displayName: "Computador"
+      image: {fileID: 21300000, guid: 3372c68e7cf9456680a9d64eaa350d94, type: 3}
+    second:
+      id: teclado
+      displayName: "Teclado"
+      image: {fileID: 21300000, guid: 1c0c36ed109a41dfbf9ce3e9f1671218, type: 3}
+    avoidWith:
+    - tomada-plugue
+    - controle-remoto-televisao
+    phase: 2
+    available: 1
+  - id: calendario-data
+    group: conhecimento
+    relation: "Objeto e informa\xE7\xE3o"
+    explanation: "O calend\xE1rio mostra os dias, os meses e as datas do ano."
+    first:
+      id: calendario
+      displayName: "Calend\xE1rio"
+      image: {fileID: 21300000, guid: f4b4fbe1a2eb4856916b8a728d250435, type: 3}
+    second:
+      id: data
+      displayName: "Data"
+      image: {fileID: 21300000, guid: 20b528bbc6854c8c81e1f1bf8b484b4a, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: lupa-detalhe
+    group: conhecimento
+    relation: "Instrumento e fun\xE7\xE3o"
+    explanation: "A lupa aumenta as imagens e ajuda a ver os detalhes."
+    first:
+      id: lupa
+      displayName: "Lupa"
+      image: {fileID: 21300000, guid: 81accbbf6e8a44ea905c35b16afbf7ac, type: 3}
+    second:
+      id: detalhe
+      displayName: "Detalhe"
+      image: {fileID: 21300000, guid: 2a4cd6c10b634d26b808c101e6818bcd, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: lanterna-escuro
+    group: conhecimento
+    relation: "Objeto e situa\xE7\xE3o de uso"
+    explanation: "A lanterna ilumina lugares escuros."
+    first:
+      id: lanterna
+      displayName: "Lanterna"
+      image: {fileID: 21300000, guid: 8097f5fef1804ff4aeed4007e50ad74b, type: 3}
+    second:
+      id: escuro
+      displayName: "Escuro"
+      image: {fileID: 21300000, guid: ed10367f96be4f60a43e02a30e9e3f2f, type: 3}
+    avoidWith:
+    - cama-sono
+    - farol-navio
+    - morcego-caverna
+    phase: 2
+    available: 1
+  - id: balanca-peso
+    group: conhecimento
+    relation: "Instrumento e medida"
+    explanation: "A balan\xE7a pode ser utilizada para medir a massa de objetos."
+    first:
+      id: balanca
+      displayName: "Balan\xE7a"
+      image: {fileID: 21300000, guid: b35cc671a62042d4abc568e6d906fa5f, type: 3}
+    second:
+      id: peso
+      displayName: "Peso"
+      image: {fileID: 21300000, guid: 8a0283a7221448899323bb002339b409, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: mapa-viagem
+    group: conhecimento
+    relation: "Objeto e situa\xE7\xE3o de uso"
+    explanation: "O mapa ajuda a encontrar o caminho durante uma viagem."
+    first:
+      id: mapa
+      displayName: "Mapa"
+      image: {fileID: 21300000, guid: 2ad24728156c49a5aea060b98261e34d, type: 3}
+    second:
+      id: viagem
+      displayName: "Viagem"
+      image: {fileID: 21300000, guid: 5605c846d25c4a1cad6d561b045fa79e, type: 3}
+    avoidWith:
+    - aviao-aeroporto
+    - helicoptero-heliponto
+    - barco-porto
+    - trem-trilho
+    - onibus-ponto
+    - farol-navio
+    phase: 2
+    available: 1
+  - id: quebra-cabeca-montagem
+    group: conhecimento
+    relation: "Brinquedo e a\xE7\xE3o"
+    explanation: "Montamos o quebra-cabe\xE7a encaixando suas pe\xE7as."
+    first:
+      id: quebra_cabeca
+      displayName: "Quebra-cabe\xE7a"
+      image: {fileID: 21300000, guid: c28e67c9badf44ff92e25e387ecec833, type: 3}
+    second:
+      id: montagem
+      displayName: "Montagem"
+      image: {fileID: 21300000, guid: c702d5002bbc48768aecc408f962d4bc, type: 3}
+    avoidWith:
+    - mecanico-ferramenta
+    phase: 2
+    available: 1
+  - id: carteiro-carta
+    group: profissoes
+    relation: "Profiss\xE3o e objeto de trabalho"
+    explanation: "O carteiro entrega cartas e encomendas."
+    first:
+      id: carteiro
+      displayName: "Carteiro"
+      image: {fileID: 21300000, guid: 57b05d83916446c5a2c309568dc85f9c, type: 3}
+    second:
+      id: carta
+      displayName: "Carta"
+      image: {fileID: 21300000, guid: 2ae81a843e724548874a482a37b1736a, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: fotografo-camera
+    group: profissoes
+    relation: "Profiss\xE3o e ferramenta"
+    explanation: "O fot\xF3grafo usa a c\xE2mera para tirar fotos."
+    first:
+      id: fotografo
+      displayName: "Fot\xF3grafo"
+      image: {fileID: 21300000, guid: 406bc46462314cbe9e32892b1248b06c, type: 3}
+    second:
+      id: camera
+      displayName: "C\xE2mera"
+      image: {fileID: 21300000, guid: f2dfa77def414290b6267f112e5ec9fc, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: jardineiro-regador
+    group: profissoes
+    relation: "Profiss\xE3o e ferramenta"
+    explanation: "O jardineiro usa o regador para molhar as plantas."
+    first:
+      id: jardineiro
+      displayName: "Jardineiro"
+      image: {fileID: 21300000, guid: a8f55929e6ec4b6581cf31a9952d7c95, type: 3}
+    second:
+      id: regador
+      displayName: "Regador"
+      image: {fileID: 21300000, guid: 0ace0f083ec343789eab001a147ea1c0, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: musico-violao
+    group: profissoes
+    relation: "Profiss\xE3o e instrumento"
+    explanation: "O m\xFAsico toca instrumentos, como o viol\xE3o."
+    first:
+      id: musico
+      displayName: "M\xFAsico"
+      image: {fileID: 21300000, guid: 0b35ff2222b2409ea7db897994c58b27, type: 3}
+    second:
+      id: violao
+      displayName: "Viol\xE3o"
+      image: {fileID: 21300000, guid: 6dfc2a1499a6418692e5993ed0949a60, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: mecanico-ferramenta
+    group: profissoes
+    relation: "Profiss\xE3o e ferramenta"
+    explanation: "O mec\xE2nico utiliza ferramentas para realizar reparos."
+    first:
+      id: mecanico
+      displayName: "Mec\xE2nico"
+      image: {fileID: 21300000, guid: 2c019a6e5739410caced994eba06d16c, type: 3}
+    second:
+      id: ferramenta
+      displayName: "Ferramenta"
+      image: {fileID: 21300000, guid: 39645579573a45718fda0b14fbb605a9, type: 3}
+    avoidWith:
+    - carro-garagem
+    - moto-capacete
+    - quebra-cabeca-montagem
+    phase: 2
+    available: 1
+  - id: costureira-linha
+    group: profissoes
+    relation: "Profiss\xE3o e material"
+    explanation: "A costureira usa linha e agulha para costurar roupas."
+    first:
+      id: costureira
+      displayName: "Costureira"
+      image: {fileID: 21300000, guid: c97ca7a7c64142beb547b325ae2dad2c, type: 3}
+    second:
+      id: linha
+      displayName: "Linha"
+      image: {fileID: 21300000, guid: 17b57485dcad4673af72b3259572e18b, type: 3}
+    avoidWith:
+    - gato-novelo
+    phase: 2
+    available: 1
+  - id: padeiro-pao
+    group: profissoes
+    relation: "Profiss\xE3o e produto"
+    explanation: "O padeiro prepara e assa o p\xE3o."
+    first:
+      id: padeiro
+      displayName: "Padeiro"
+      image: {fileID: 21300000, guid: 8b11d012f4fc4e4a928d1e66c1f3080f, type: 3}
+    second:
+      id: pao
+      displayName: "P\xE3o"
+      image: {fileID: 21300000, guid: 1329d1c00aae46cca39e291113bc4149, type: 3}
+    avoidWith:
+    - chef-receita
+    - forno-bolo
+    phase: 2
+    available: 1
+  - id: chef-receita
+    group: profissoes
+    relation: "Profiss\xE3o e objeto de trabalho"
+    explanation: "O chef segue receitas para preparar as refei\xE7\xF5es."
+    first:
+      id: chef
+      displayName: "Chef"
+      image: {fileID: 21300000, guid: 2cd6a875ddc04e8a81cc666e11fafc96, type: 3}
+    second:
+      id: receita
+      displayName: "Receita"
+      image: {fileID: 21300000, guid: 5db332f84b34432bab65b1ad43a7be23, type: 3}
+    avoidWith:
+    - panela-sopa
+    - geladeira-comida
+    - padeiro-pao
+    - forno-bolo
+    phase: 2
+    available: 1
+  - id: cacto-deserto
+    group: natureza
+    relation: "Planta e ambiente"
+    explanation: "Os cactos possuem adapta\xE7\xF5es que ajudam a viver em ambientes com pouca \xE1gua."
+    first:
+      id: cacto
+      displayName: "Cacto"
+      image: {fileID: 21300000, guid: 117d7600487b402d9c08d41b44536698, type: 3}
+    second:
+      id: deserto
+      displayName: "Deserto"
+      image: {fileID: 21300000, guid: 7af6fe266b284a369387cada261ff22b, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: tartaruga-casco
+    group: natureza
+    relation: "Animal e parte do corpo"
+    explanation: "O casco protege o corpo da tartaruga."
+    first:
+      id: tartaruga
+      displayName: "Tartaruga"
+      image: {fileID: 21300000, guid: 7c08ffa9b2164004b5ceb9c299b71599, type: 3}
+    second:
+      id: casco
+      displayName: "Casco"
+      image: {fileID: 21300000, guid: 952cd6867e90471d9fe30da171a116f5, type: 3}
+    avoidWith:
+    - sapo-lago
+    phase: 2
+    available: 1
+  - id: vento-catavento
+    group: natureza
+    relation: "For\xE7a e objeto movido por ela"
+    explanation: "O vento faz as p\xE1s do catavento girarem."
+    first:
+      id: vento
+      displayName: "Vento"
+      image: {fileID: 21300000, guid: 883ef9a98d0949fa9aba2b6cf6aa9d8f, type: 3}
+    second:
+      id: catavento
+      displayName: "Catavento"
+      image: {fileID: 21300000, guid: 8b7592d20c914ff59bd800786113e2a3, type: 3}
+    avoidWith:
+    - barco-porto
+    phase: 2
+    available: 1
+  - id: girafa-pescoco
+    group: natureza
+    relation: "Animal e parte do corpo"
+    explanation: "O pesco\xE7o comprido ajuda a girafa a alcan\xE7ar folhas nas \xE1rvores."
+    first:
+      id: girafa
+      displayName: "Girafa"
+      image: {fileID: 21300000, guid: c253aeaf662b4b4b8f906996105f3d8e, type: 3}
+    second:
+      id: pescoco
+      displayName: "Pesco\xE7o"
+      image: {fileID: 21300000, guid: 1a618803006a4159b0eeac51504b44fb, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: camaleao-camuflagem
+    group: natureza
+    relation: "Animal e habilidade"
+    explanation: "Algumas mudan\xE7as de cor dos camale\xF5es podem ajud\xE1-los a se camuflar."
+    first:
+      id: camaleao
+      displayName: "Camale\xE3o"
+      image: {fileID: 21300000, guid: ad29b340f20f453fb1848258a91f846b, type: 3}
+    second:
+      id: camuflagem
+      displayName: "Camuflagem"
+      image: {fileID: 21300000, guid: 06e3d463e58747a0a8d7da91087bff64, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: morcego-caverna
+    group: natureza
+    relation: "Animal e abrigo"
+    explanation: "Muitas esp\xE9cies de morcegos utilizam cavernas como abrigo."
+    first:
+      id: morcego
+      displayName: "Morcego"
+      image: {fileID: 21300000, guid: 0d7dac439cd441559dd705c0427039f5, type: 3}
+    second:
+      id: caverna
+      displayName: "Caverna"
+      image: {fileID: 21300000, guid: a34daf90011e4b4e91c224752847d15a, type: 3}
+    avoidWith:
+    - lanterna-escuro
+    phase: 2
+    available: 1
+  - id: arco-flecha
+    group: objetos
+    relation: "Objetos usados juntos"
+    explanation: "O arco pode lan\xE7ar uma flecha quando sua corda \xE9 puxada e solta."
+    first:
+      id: arco
+      displayName: "Arco"
+      image: {fileID: 21300000, guid: 81565b8cf3bd4a29a27fe9f4e922d30a, type: 3}
+    second:
+      id: flecha
+      displayName: "Flecha"
+      image: {fileID: 21300000, guid: b9b0ebb112a04f8c9b85a3ac537d13f7, type: 3}
+    avoidWith: []
+    phase: 2
+    available: 1
+  - id: mochila-caderno
+    group: objetos
+    relation: "Objeto e o que ele carrega"
+    explanation: "A mochila \xE9 utilizada para transportar cadernos e materiais escolares."
+    first:
+      id: mochila
+      displayName: "Mochila"
+      image: {fileID: 21300000, guid: 47b503ef1e834a65be3d04af58bb7a67, type: 3}
+    second:
+      id: caderno
+      displayName: "Caderno"
+      image: {fileID: 21300000, guid: 5d3dab9714944fdab619a06dce1a073a, type: 3}
+    avoidWith:
+    - biblioteca-livros
+    phase: 2
+    available: 1
+  - id: controle-remoto-televisao
+    group: objetos
+    relation: "Objeto e aparelho que ele controla"
+    explanation: "O controle remoto permite controlar fun\xE7\xF5es da televis\xE3o \xE0 dist\xE2ncia."
+    first:
+      id: controle_remoto
+      displayName: "Controle remoto"
+      image: {fileID: 21300000, guid: 554f27f88ccf4983a1a67f7ed4a0c3fe, type: 3}
+    second:
+      id: televisao
+      displayName: "Televis\xE3o"
+      image: {fileID: 21300000, guid: e18350a34b614fb99fd7742250952c8c, type: 3}
+    avoidWith:
+    - tomada-plugue
+    - computador-teclado
+    phase: 2
+    available: 1
+  - id: tomada-plugue
+    group: objetos
+    relation: "Objetos que se conectam"
+    explanation: "O plugue se conecta \xE0 tomada para permitir a alimenta\xE7\xE3o el\xE9trica de aparelhos."
+    first:
+      id: tomada
+      displayName: "Tomada"
+      image: {fileID: 21300000, guid: e18bdfa657684748a49bf41b455435f6, type: 3}
+    second:
+      id: plugue
+      displayName: "Plugue"
+      image: {fileID: 21300000, guid: ea157a0eecbc44f1b9971328449341a4, type: 3}
+    avoidWith:
+    - controle-remoto-televisao
+    - computador-teclado
+    phase: 2
+    available: 1
+  - id: farol-navio
+    group: objetos
+    relation: "Constru\xE7\xE3o e quem ela orienta"
+    explanation: "Os far\xF3is ajudam a orientar embarca\xE7\xF5es durante a navega\xE7\xE3o."
+    first:
+      id: farol
+      displayName: "Farol"
+      image: {fileID: 21300000, guid: 0a621cf07efd4763943cf9a0763073c0, type: 3}
+    second:
+      id: navio
+      displayName: "Navio"
+      image: {fileID: 21300000, guid: 9017e5f96cc44dde890eb302bca62106, type: 3}
+    avoidWith:
+    - barco-porto
+    - lanterna-escuro
+    - mapa-viagem
+    - guarda-sol-praia
+    phase: 2
+    available: 1
+  - id: guarda-sol-praia
+    group: objetos
+    relation: "Objeto e lugar de uso"
+    explanation: "O guarda-sol oferece sombra e prote\xE7\xE3o contra a luz solar direta."
+    first:
+      id: guarda_sol
+      displayName: "Guarda-sol"
+      image: {fileID: 21300000, guid: f109c0d368654c8994510c7193b2bc15, type: 3}
+    second:
+      id: praia
+      displayName: "Praia"
+      image: {fileID: 21300000, guid: 38fb093364b8491e9c324c496395113d, type: 3}
+    avoidWith:
+    - barco-porto
+    - farol-navio
+    phase: 2
+    available: 1
+  - id: forno-bolo
+    group: objetos
+    relation: "Utens\xEDlio e alimento"
+    explanation: "O forno fornece calor para assar o bolo."
+    first:
+      id: forno
+      displayName: "Forno"
+      image: {fileID: 21300000, guid: b5f2e05a4d0146589d619e96084feba2, type: 3}
+    second:
+      id: bolo
+      displayName: "Bolo"
+      image: {fileID: 21300000, guid: b12e6c1160bb4a71aa4b96bec9cacd93, type: 3}
+    avoidWith:
+    - padeiro-pao
+    - chef-receita
+    - panela-sopa
+    phase: 2
+    available: 1
+  excludedPairs:
+  - castor-represa
+  - caracol-concha
+  - peneira-farinha
+  excludedCards:
+  - castor
+  - represa
+  - caracol
+  - concha
+  - peneira
+  - farinha

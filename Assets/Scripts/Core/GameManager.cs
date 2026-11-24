@@ -212,6 +212,66 @@ namespace Memora.Core
             return challengeStates.Count;
         }
 
+        // ---------- "Memória das Conexões": individual history of the pairs dealt to each player ----------
+
+        /// <summary>Largest history kept per player (far more than a match can deal; protects against bad saves).</summary>
+        public const int MaxConnectionHistory = 256;
+        /// <summary>Each player's connection pairs already dealt (pair ids, oldest first), keyed by player id.</summary>
+        private readonly Dictionary<string, List<string>> connectionHistory = new Dictionary<string, List<string>>(System.StringComparer.Ordinal);
+
+        /// <summary>Pair ids already dealt to this player in the second phase, oldest first (empty when none).</summary>
+        public IReadOnlyList<string> ConnectionHistoryOf(string playerId)
+            => !string.IsNullOrEmpty(playerId) && connectionHistory.TryGetValue(playerId, out List<string> history)
+                ? history.AsReadOnly() : (IReadOnlyList<string>)System.Array.Empty<string>();
+
+        /// <summary>
+        /// Adds the pairs of a challenge to its player's own history (only that player's: never a list shared by the
+        /// team). Pairs already there keep their place. Returns how many were new. The history is never cleared during
+        /// a match: not by a turn change, an advance, a step back, a save or a continue.
+        /// </summary>
+        public int RecordConnections(string playerId, IEnumerable<string> pairIds)
+        {
+            if (pairIds == null || !IsRosterPlayer(playerId)) return 0;
+            if (!connectionHistory.TryGetValue(playerId, out List<string> history))
+                connectionHistory[playerId] = history = new List<string>();
+            int added = 0;
+            foreach (string id in pairIds)
+            {
+                if (!IsValidPairId(id) || history.Contains(id) || history.Count >= MaxConnectionHistory) continue;
+                history.Add(id);
+                added++;
+            }
+            return added;
+        }
+
+        /// <summary>Every player's history in roster order (what the save stores).</summary>
+        public List<SavedConnectionHistory> ConnectionHistories
+        {
+            get
+            {
+                var list = new List<SavedConnectionHistory>();
+                foreach (PlayerData player in Players.Players)
+                    if (connectionHistory.TryGetValue(player.Id, out List<string> history) && history.Count > 0)
+                        list.Add(new SavedConnectionHistory { player = player.Id, pairs = new List<string>(history) });
+                return list;
+            }
+        }
+
+        /// <summary>
+        /// Continue: replaces the histories with the saved ones. Entries of players who are not in this match and
+        /// malformed ids are ignored (never an error: at worst a player could see a pair again). Older saves have none.
+        /// </summary>
+        public int RestoreConnectionHistories(IEnumerable<SavedConnectionHistory> saved)
+        {
+            connectionHistory.Clear();
+            if (saved == null) return 0;
+            foreach (SavedConnectionHistory entry in saved)
+                if (entry != null && !connectionHistory.ContainsKey(entry.player ?? string.Empty)) RecordConnections(entry.player, entry.pairs);
+            return connectionHistory.Count;
+        }
+
+        private static bool IsValidPairId(string id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 64;
+
         private bool IsRosterPlayer(string playerId)
         {
             foreach (PlayerData player in Players.Players)
@@ -298,6 +358,8 @@ namespace Memora.Core
                 Journey.Configure(roster.Count, difficulty);
                 Turns.Reset();
                 challengeStates.Clear();
+                // A new match starts with empty histories; a continued one restores the saved histories right after.
+                connectionHistory.Clear();
                 // A different, individual distribution for every player of every new match; a continued match replaces
                 // it with the saved one.
                 var playerIds = new List<string>();

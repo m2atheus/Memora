@@ -147,6 +147,8 @@ namespace Memora.Gameplay
             // Compact feedback strip at the bottom.
             feedbackPill = Panel("FeedbackPill", panel, Vector2.zero, new Vector2(900f, 52f), Pick(t => t.softBlue, new Color(.9f, .95f, 1f)));
             Style(challengeFeedback, bodyFont, 23f, Ink, TextAlignmentOptions.Center);
+            // "Memória das Conexões": the explanation strip shares the feedback row (GameplayUI.Connections.cs).
+            BuildConnectionStrip(panel);
             FitChallenge(new Vector2(994f, 538f));
         }
 
@@ -179,10 +181,16 @@ namespace Memora.Gameplay
         /// always under the HUD row and inside the content. Header and feedback keep fixed distances from the
         /// panel edges; the grid gets everything in between.
         /// </summary>
-        public void FitChallenge(Vector2 gridSize)
+        public void FitChallenge(Vector2 gridSize) => FitChallenge(gridSize, false);
+
+        /// <summary>
+        /// Same; <paramref name="connections"/> ("Memória das Conexões") gives the footer the extra height of the
+        /// educational explanation (see <see cref="ChallengePanelLayout.ForConnections"/>). The cards keep their size.
+        /// </summary>
+        public void FitChallenge(Vector2 gridSize, bool connections)
         {
             if (challengePanel == null) return;
-            ChallengePanelLayout layout = ChallengePanelLayout.For(gridSize);
+            ChallengePanelLayout layout = connections ? ChallengePanelLayout.ForConnections(gridSize) : ChallengePanelLayout.For(gridSize);
             float width = layout.Size.x, top = layout.Top;
             challengePanel.sizeDelta = layout.Size;
             if (challengeBody != null) challengeBody.sizeDelta = layout.Size - new Vector2(20f, 20f);
@@ -195,9 +203,11 @@ namespace Memora.Gameplay
             LayoutPairRow();
             if (challengeGrid != null) challengeGrid.anchoredPosition = layout.GridCenter;
             float feedbackWidth = Mathf.Min(900f, width - 2f * side - 120f);
-            feedbackPill.rectTransform.anchoredPosition = new Vector2(0f, -top + 38f);
+            // The other phases keep the pill exactly where it was; a connections footer centres it in its taller row.
+            feedbackPill.rectTransform.anchoredPosition = new Vector2(0f, connections ? layout.FooterCenterY : -top + 38f);
             feedbackPill.rectTransform.sizeDelta = new Vector2(feedbackWidth, 52f);
             Place(challengeFeedback.rectTransform, feedbackPill.rectTransform, Vector2.zero, new Vector2(feedbackWidth - 40f, 48f));
+            LayoutConnectionStrip(layout);
             if (challengeModal != null) challengeModal.SetBasePosition(layout.Center);
         }
 

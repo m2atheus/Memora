@@ -188,6 +188,7 @@ namespace Memora.Tests
                     Assert.That(controller.Challenge.SlotCount, Is.EqualTo(18), "The card takes one of the two extra slots: 8 pairs + 1 empty + 1 special.");
                     Assert.That(controller.Challenge.EmptySlots.Count, Is.EqualTo(1));
                     AssertEducationalPairs(controller.Challenge, false);
+                    AssertQuizPairs(controller.Challenge, session.Game.Players.Players[0].Id);
                     AssertCardsInsidePanel(controller);
                     MemoryCardUI hidden = controller.Challenge.GetComponentsInChildren<MemoryCardUI>().First(card => card.Index == controller.Challenge.SpecialSlot);
                     yield return Solve(controller.Challenge);
@@ -303,6 +304,7 @@ namespace Memora.Tests
                     yield return ReadyFor(controller, 1);
                     Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(16), "House 11: advanced.");
                     AssertEducationalPairs(controller.Challenge, false);
+                    AssertQuizPairs(controller.Challenge, session.Game.Turns.ActivePlayer.Id);
                     Assert.That(controller.BoardView.Pieces[1].IsHighlighted, Is.True);
                     yield return Solve(controller.Challenge);
                     yield return WaitUntil(() => session.Game.Journey.HouseOf(1) == 12 && controller.UI.ChallengeVisible && !controller.IsTransitioning && !controller.Challenge.IsResolving, "player 2 at house 12");
@@ -310,7 +312,7 @@ namespace Memora.Tests
                     yield return ReadyFor(controller, 3);
                     Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 5, 12, 15, 8 }), "The arrived third player is skipped.");
                     Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(12), "House 8: intermediate.");
-                    AssertEducationalPairs(controller.Challenge, false);
+                    AssertConnectionPairs(controller.Challenge);
                     AssertCardsInsidePanel(controller);
                     yield return EmptyCardEndsTheTurnAcrossSaveFlow(controller, identities);
                     yield return SaveAndExit();
@@ -326,13 +328,12 @@ namespace Memora.Tests
                     BoardGameplayPreview.CaptureCurrent("board-6-house15");
                     yield return Ready(controller);
                     Assert.That(session.Game.Turns.ActiveIndex, Is.EqualTo(2));
-                    // Difícil, phase 3: 11 pairs + 2 extra cards = 24 cards, more pairs than the card pool has, so the
-                    // educational bank supplies them (never cards without a partner).
+                    // Difícil, phase 3 ("Perguntas e Respostas"): 11 questions + their 11 answers + 2 extra cards = 24.
                     Assert.That(session.Game.Difficulty, Is.EqualTo(GameDifficulty.Hard));
                     Assert.That(controller.Challenge.PairCount, Is.EqualTo(11));
                     Assert.That(controller.Challenge.SlotCount, Is.EqualTo(24));
                     Assert.That(controller.Challenge.Session.Cards.GroupBy(card => card.Data.AssociationId).All(pair => pair.Count() == 2), Is.True, "Every normal card has exactly one partner.");
-                    AssertEducationalPairs(controller.Challenge, true);
+                    AssertQuizPairs(controller.Challenge, session.Game.Turns.ActivePlayer.Id);
                     AssertCardsInsidePanel(controller);
                     AssertGrid(controller.Challenge, 8, 3, .9f);
                     ClickCard(controller.Challenge, 0);
@@ -425,6 +426,10 @@ namespace Memora.Tests
             yield return ShuffleFlow(controller);
             yield return WaitUntil(() => session.Game.Journey.HouseOf(0) == 7 && controller.UI.ChallengeVisible && !controller.IsTransitioning && !controller.Challenge.IsResolving, "player 1 at house 7");
             Assert.That(session.Game.Journey.Houses, Is.EqualTo(new[] { 7, 11, 15, 8 }), "The shuffled challenge still advances when solved.");
+            // House 7, same player: none of the house-6 pairs comes back to them.
+            Assert.That(controller.Challenge.ConnectionPairIds.Intersect(shuffleHouseConnections), Is.Empty, "A pair is never dealt twice to the same player.");
+            Assert.That(session.Game.ConnectionHistoryOf(ids[0]), Is.SupersetOf(shuffleHouseConnections).And.SupersetOf(controller.Challenge.ConnectionPairIds),
+                "Houses 6 and 7 are both in the player's history.");
             // A miss finally hands the turn over.
             yield return Miss(controller.Challenge);
             yield return ReadyFor(controller, 1);
@@ -643,6 +648,9 @@ namespace Memora.Tests
             Button("FinishReturnButton").onClick.Invoke();
         }
 
+        /// <summary>Pairs of the house-6 challenge of the special-cards flow (checked again at house 7).</summary>
+        private string[] shuffleHouseConnections = new string[0];
+
         private string SavedState(string[] ids, int player, int house)
             => session.Saves.Load().Data.specialCards.Single(card => card.player == ids[player] && card.house == house).state;
         /// <summary>
@@ -655,7 +663,23 @@ namespace Memora.Tests
             MemoryChallenge challenge = controller.Challenge;
             Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.Shuffle));
             Assert.That(challenge.SlotCount, Is.EqualTo(14), "6 pairs + 1 empty card + 1 special card: the shuffle card never adds a card.");
+            // House 6 opens "Memória das Conexões": different cards, the explanation of each connection found.
+            AssertConnectionPairs(challenge);
+            Assert.That(controller.UI.ChallengeFeedbackText, Is.EqualTo(ChallengeMechanics.ConnectionsIntro));
+            // The pairs of this challenge are in the player's own history from the moment they were dealt (and saved).
+            string owner = session.Game.Turns.ActivePlayer.Id;
+            shuffleHouseConnections = challenge.ConnectionPairIds.ToArray();
+            Assert.That(shuffleHouseConnections.Length, Is.EqualTo(6));
+            Assert.That(session.Game.ConnectionHistoryOf(owner), Is.SupersetOf(shuffleHouseConnections));
+            Assert.That(session.Saves.Load().Data.connectionHistory.Single(entry => entry.player == owner).pairs, Is.SupersetOf(shuffleHouseConnections));
             yield return SolvePairs(challenge, 1);
+            CardData found = challenge.Session.Cards.First(card => card.IsMatched).Data;
+            Assert.That(challenge.ConnectionBank.TryGetPair(found.AssociationId, out ConnectionCardBank.Pair foundPair), Is.True);
+            Assert.That(controller.UI.ConnectionInsightVisible, Is.True, "The explanation appears after the connection is found.");
+            Assert.That(controller.UI.ConnectionInsightTitle, Is.EqualTo(foundPair.Title));
+            Assert.That(controller.UI.ConnectionInsightText, Is.EqualTo(foundPair.explanation), "The explanation of that very pair.");
+            Assert.That(session.Game.Turns.ActiveIndex, Is.Zero, "A connection found keeps the turn.");
+            BoardGameplayPreview.CaptureCurrent("connections-insight");
             int waiting = challenge.Session.Cards.Select((card, index) => new { card, index }).First(item => !item.card.IsMatched).index;
             ClickCard(challenge, waiting);
             yield return WaitUntil(() => !challenge.IsResolving, "waiting card flip");
@@ -734,6 +758,7 @@ namespace Memora.Tests
             yield return Ready(controller);
             MemoryChallenge challenge = controller.Challenge;
             Assert.That(challenge.SpecialType, Is.EqualTo(SpecialCardType.BackOneHouse));
+            string[] house7 = challenge.ConnectionPairIds.ToArray();
             yield return SolvePairs(challenge, 2);
             int score = session.Game.Scores.Score;
             ClickSlot(challenge, challenge.SpecialSlot);
@@ -747,6 +772,10 @@ namespace Memora.Tests
             Assert.That(session.Game.Turns.ChallengeHouse, Is.EqualTo(6), "A new challenge at the destination house.");
             Assert.That(controller.Challenge.MatchedPairs, Is.Zero, "A fresh challenge, not the ended one.");
             Assert.That(controller.Challenge.SpecialSlot, Is.EqualTo(-1), "The used card does not chain into another one.");
+            // The step back opens a new connections challenge: none of the ended challenge's pairs is dealt again.
+            Assert.That(house7.Length, Is.GreaterThan(0));
+            Assert.That(controller.Challenge.ConnectionPairIds.Intersect(house7), Is.Empty, "No pair of the ended challenge comes back.");
+            Assert.That(session.Game.ConnectionHistoryOf(session.Game.Players.Players[0].Id), Is.SupersetOf(house7).And.SupersetOf(controller.Challenge.ConnectionPairIds));
             Assert.That(session.Game.Scores.Score, Is.EqualTo(score), "No points for the ended challenge.");
             Assert.That(controller.BoardView.PieceHouse(session.Game.Players.Players[0].Id), Is.EqualTo(6));
             Assert.That(session.Saves.Load().Data.players.Single().house, Is.EqualTo(6));
@@ -911,8 +940,10 @@ namespace Memora.Tests
             {
                 MemoryCardUI view = views.First(item => item.Index == slot);
                 Assert.That(view.IsEmpty && view.IsFaceUp, Is.True, "A revealed empty card stays shown as empty.");
-                TMP_Text caption = view.GetComponentsInChildren<TMP_Text>().First(item => item.name == "Caption");
-                Assert.That(caption.text, Is.EqualTo(MemoryCardUI.EmptyCaption));
+                // The "Carta Vazia" art is the whole face: no "Nada aqui" caption (nor any other text) over it.
+                Assert.That(view.ShowsEmptyArt, Is.True, "The empty card shows the \"Carta Vazia\" art.");
+                Assert.That(view.FaceText, Is.EqualTo(MemoryCardUI.EmptyArtCaption));
+                Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(item => item.name == "Caption"), Is.False, "No old caption over the art.");
                 Assert.That(view.GetComponentsInChildren<TMP_Text>().Any(item => item.name == "CardName"), Is.False, "No association name on an empty card.");
             }
 
@@ -1070,11 +1101,49 @@ namespace Memora.Tests
         private static void AssertEducationalPairs(MemoryChallenge challenge, bool expected)
         {
             var cards = challenge.Session.Cards.Select(card => card.Data).ToArray();
-            Assert.That(cards.All(card => card.IllustratedFace == expected), Is.True, expected ? "Houses 1-5 use the educational cards." : "Houses 6-15 keep their cards.");
+            // Educational cards: an original illustration (framed by the card) or a complete card picture.
+            Assert.That(cards.All(card => (card.IllustratedFace || (card.FullCardArt && !ConnectionCardBank.IsConnectionCard(card))) == expected), Is.True,
+                expected ? "Houses 1-5 use the educational cards." : "Houses 6-15 keep their cards.");
             if (!expected) return;
             var pairs = cards.GroupBy(card => card.AssociationId).ToArray();
             Assert.That(pairs.All(pair => pair.Count() == 2 && pair.Select(card => card.Image).Distinct().Count() == 1), Is.True, "Each pair is two copies of one image.");
             Assert.That(pairs.Select(pair => pair.First().Image).Distinct().Count(), Is.EqualTo(pairs.Length), "No image repeated across pairs.");
+        }
+
+        /// <summary>
+        /// Houses 11-15: "Perguntas e Respostas". Each association is one question card and one answer card (never two
+        /// questions), every association is a playable one of the bank, and all of them are in the player's history.
+        /// </summary>
+        private void AssertQuizPairs(MemoryChallenge challenge, string playerId)
+        {
+            Assert.That(challenge.IsQuizChallenge, Is.True, "Houses 11-15 use the question and answer cards.");
+            var cards = challenge.Session.Cards.Select(card => card.Data).ToArray();
+            Assert.That(cards.All(QuizCardBank.IsQuizCard), Is.True);
+            var pairs = cards.GroupBy(card => card.AssociationId).ToArray();
+            Assert.That(pairs.All(pair => pair.Count() == 2 && pair.Count(card => card.Role == CardRole.Question) == 1
+                && pair.Count(card => card.Role == CardRole.Answer) == 1), Is.True, "A question and its answer.");
+            Assert.That(pairs.All(pair => challenge.QuizBank.TryGetPair(pair.Key, out _)), Is.True, "Only playable associations.");
+            Assert.That(session.Game.ConnectionHistoryOf(playerId), Is.SupersetOf(challenge.ConnectionPairIds), "Recorded in the player's own history.");
+        }
+
+        /// <summary>
+        /// Houses 6-10: "Memória das Conexões". Two different cards per pair (different ids and pictures), joined by
+        /// the bank's explicit connection; the picture is the whole face, so no caption is drawn over it.
+        /// </summary>
+        private static void AssertConnectionPairs(MemoryChallenge challenge)
+        {
+            Assert.That(challenge.IsConnectionChallenge, Is.True, "Houses 6-10 use the connection cards.");
+            var cards = challenge.Session.Cards.Select(card => card.Data).ToArray();
+            Assert.That(cards.All(card => card.FullCardArt && !card.IllustratedFace && ConnectionCardBank.IsConnectionCard(card)), Is.True);
+            var pairs = cards.GroupBy(card => card.AssociationId).ToArray();
+            Assert.That(pairs.All(pair => pair.Count() == 2 && pair.Select(card => card.Image).Distinct().Count() == 2), Is.True, "Each pair is two different cards.");
+            Assert.That(pairs.All(pair => challenge.ConnectionBank.TryGetPair(pair.Key, out _)), Is.True, "Every pair is a defined connection.");
+            MemoryCardUI[] views = challenge.GetComponentsInChildren<MemoryCardUI>();
+            foreach (MemoryCardUI view in views.Where(view => challenge.SessionIndexOf(view.Index) >= 0 && view.IsFaceUp))
+            {
+                Assert.That(view.ShowsFullArt, Is.True, "A revealed connection card shows its own art.");
+                Assert.That(view.GetComponentsInChildren<TMP_Text>(false).Any(label => label.name == "CardName"), Is.False, "No second caption over the art.");
+            }
         }
 
         /// <summary>
@@ -1086,6 +1155,27 @@ namespace Memora.Tests
             int slot = challenge.SlotOf(sessionIndex);
             MemoryCardUI card = challenge.GetComponentsInChildren<MemoryCardUI>().First(item => item.Index == slot);
             TMP_Text label = card.GetComponentsInChildren<TMP_Text>(true).First(item => item.name == "CardName");
+            CardData shown = challenge.Session.Cards[sessionIndex].Data;
+            if (shown.Role != CardRole.None)
+            {
+                // A question or an answer: its own text under its illustration, readable, no other caption.
+                TMP_Text text = card.GetComponentsInChildren<TMP_Text>(true).First(item => item.name == "QuizText");
+                text.ForceMeshUpdate();
+                Assert.That(card.ShowsQuizFace && text.gameObject.activeInHierarchy, Is.True, "The question/answer face is shown.");
+                Assert.That(text.text, Is.EqualTo(QuizCardBank.ForDisplay(shown.DisplayName)));
+                Assert.That(text.fontSize, Is.GreaterThanOrEqualTo(14f), "Readable size.");
+                Assert.That(text.isTextOverflowing, Is.False, "Never cut.");
+                Assert.That(label.gameObject.activeInHierarchy, Is.False, "No second caption.");
+                return;
+            }
+            if (shown.FullCardArt)
+            {
+                // A complete card picture carries its own name: shown as it is, never with a second caption over it.
+                Assert.That(card.ShowsFullArt, Is.True, "The card's own art is shown.");
+                Assert.That(label.gameObject.activeInHierarchy, Is.False, "No second caption.");
+                Assert.That(card.FaceText, Is.EqualTo(challenge.Session.Cards[sessionIndex].Data.DisplayName));
+                return;
+            }
             label.ForceMeshUpdate();
             Assert.That(label.gameObject.activeInHierarchy, Is.True, "The name is shown on the revealed card.");
             Assert.That(label.text, Is.EqualTo(challenge.Session.Cards[sessionIndex].Data.DisplayName));
