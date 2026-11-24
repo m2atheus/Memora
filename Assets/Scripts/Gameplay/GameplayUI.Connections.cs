@@ -1,4 +1,5 @@
 using System.Collections;
+using Memora.Models;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -49,6 +50,15 @@ namespace Memora.Gameplay
         /// <summary>Dark blue (contrast about 11:1 on the fill).</summary>
         private static readonly Color InsightTextInk = new Color32(24, 50, 94, 255);
         private static readonly Color InsightStarFallback = new Color32(255, 196, 46, 255);
+        // ---- reading aid ("Perguntas e Respostas"): a calm blue strip, never the green of a success ----
+        private static readonly Color ReadingEdge = new Color32(120, 162, 224, 255);
+        private static readonly Color ReadingFill = new Color32(243, 248, 255, 255);
+        /// <summary>"Pergunta" in dark amber (the question's yellow "?"), "Resposta" in dark green (the answer's check).</summary>
+        private static readonly Color ReadingQuestionInk = new Color32(150, 92, 0, 255);
+        private static readonly Color ReadingAnswerInk = new Color32(18, 104, 54, 255);
+        /// <summary>The reading strip stays while the card waits for its partner; the next result replaces it anyway.</summary>
+        private const float ReadingHoldSeconds = 12f;
+        private bool insightReading;
 
         private RectTransform insightStrip;
         private CanvasGroup insightGroup, feedbackGroup;
@@ -130,11 +140,44 @@ namespace Memora.Gameplay
             if (ConnectionInsightVisible) FitConnectionStrip();
         }
 
+        /// <summary>
+        /// Reading aid of "Perguntas e Respostas": the first card of an attempt is face up, so its own text is shown larger
+        /// in the strip ("Pergunta" or "Resposta" + the full text). Only that card, already visible on the grid: nothing
+        /// hidden is revealed and nothing hints at its partner. It never blocks the second pick, whose result replaces it.
+        /// </summary>
+        public void ShowQuizReading(CardData card)
+        {
+            if (insightStrip == null || card == null || card.Role == CardRole.None) return;
+            StopInsight();
+            bool question = card.Role == CardRole.Question;
+            ApplyInsightPalette(true, question ? ReadingQuestionInk : ReadingAnswerInk);
+            insightTitle.text = question ? "Pergunta" : "Resposta";
+            insightFullText = insightCompactText = QuizCardBank.ForDisplay(card.DisplayName);
+            insightText.text = insightFullText;
+            FitConnectionStrip();
+            insightStrip.gameObject.SetActive(true);
+            if (isActiveAndEnabled) insightRoutine = StartCoroutine(PlayInsight(ReadingHoldSeconds));
+            else { insightGroup.alpha = 1f; if (feedbackGroup != null) feedbackGroup.alpha = 0f; }
+        }
+
+        /// <summary>True while the strip shows the reading aid (not a success).</summary>
+        public bool QuizReadingVisible => ConnectionInsightVisible && insightReading;
+
+        private void ApplyInsightPalette(bool reading, Color titleInk)
+        {
+            insightReading = reading;
+            insightEdge.color = reading ? ReadingEdge : InsightEdge;
+            insightFill.color = reading ? ReadingFill : InsightFill;
+            insightDivider.color = reading ? ReadingEdge : InsightEdge;
+            insightTitle.color = titleInk;
+        }
+
         /// <summary>Shows the explanation of a connection just found (see the class summary).</summary>
         public void ShowConnectionInsight(ConnectionInsight insight)
         {
             if (insightStrip == null || string.IsNullOrEmpty(insight.Explanation)) return;
             StopInsight();
+            ApplyInsightPalette(false, InsightTitleInk);
             insightTitle.text = insight.Title;
             insightFullText = insight.Explanation;
             insightCompactText = insight.Compact;
@@ -192,8 +235,9 @@ namespace Memora.Gameplay
             float titleWidth = insightTitle.GetPreferredValues(insightTitle.text, 4000f, InsightTitleLine).x + 4f;
             float textWidth = insightText.GetPreferredValues(insightText.text, 4000f, InsightTextLine).x + 4f;
             insightDivider.gameObject.SetActive(!twoLines);
-            insightStarLeft.gameObject.SetActive(twoLines);
-            insightStarRight.gameObject.SetActive(twoLines);
+            // Stars only celebrate a success; the reading aid stays plain.
+            insightStarLeft.gameObject.SetActive(twoLines && !insightReading);
+            insightStarRight.gameObject.SetActive(twoLines && !insightReading);
             float titleBlock = titleWidth + 2f * (InsightStarSize + InsightStarGap);
             float maxContent = insightMaxWidth - 2f * InsightPadX;
 

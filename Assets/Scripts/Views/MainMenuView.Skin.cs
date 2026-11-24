@@ -62,6 +62,11 @@ namespace Memora.Views
         private static readonly Vector2 ConfirmFrameSize = new Vector2(720f, 450f);
         private const float ConfirmScale = .8f;
         private static readonly Vector2 ConfirmButtonSize = new Vector2(300f, 86f);
+        /// <summary>"Recordes": centred under the tagline, in the left column (LeftContent units).</summary>
+        private static readonly Vector2 RecordsButtonPosition = new Vector2(0f, -205f);
+        private static readonly Vector2 RecordsButtonSize = new Vector2(340f, 84f);
+        private RectTransform recordsRect;
+        private Vector2 recordsPosition;
 
         private ModalAnimator confirmationModal;
         private RectTransform menuCard, logo, tagline;
@@ -111,6 +116,10 @@ namespace Memora.Views
                     tagline = hint.rectTransform;
                 }
             }
+
+            // ---- "Recordes" under the tagline, and the "Melhores tempos" screen it opens (above everything). ----
+            recordsButton = BuildRecordsButton(left != null ? left : content, left != null ? RecordsButtonPosition : new Vector2(-375f, -300f), body);
+            records = RankingUI.Create(canvas.transform, content, theme, catalog, body);
 
             // ---- Confirmation: the approved frame and buttons ("Novo jogo" green, "Cancelar" blue). ----
             if (confirmationPanel.TryGetComponent(out Image dim)) dim.color = Pick(t => t.pauseDim, new Color32(16, 43, 73, 150));
@@ -261,6 +270,96 @@ namespace Memora.Views
             }
         }
 
+        // ---- "Recordes", measured on the approved reference (1748 x 435 px → 340 x 84 units, 0.195 unit per px). ----
+        private static readonly Color RecordsFrame = Color.white;                          // outer frame #FFFFFF
+        private static readonly Color RecordsRim = new Color32(229, 155, 0, 255);         // inner golden rim #E59B00
+        private static readonly Color RecordsShadow = new Color32(14, 70, 150, 56);       // discreet shadow under the frame
+        private static readonly Color RecordsInk = new Color32(16, 43, 96, 255);          // lettering #102B60
+        private const float RecordsFrameWidth = 4f, RecordsRimWidth = 2.5f;
+        private const float RecordsFontSize = 42f, RecordsFontDilate = .2f, RecordsTextMaxWidth = 196f;
+        private const float RecordsGlossRest = .45f, RecordsGlossHover = .65f;
+        // Positions from the button centre (y up), as in the reference.
+        private static readonly Vector2 RecordsIconPosition = new Vector2(-96f, -1f), RecordsIconSize = new Vector2(65f, 65f);
+        private static readonly Vector2 RecordsStrokesPosition = new Vector2(-66f, 15f), RecordsStrokesSize = new Vector2(24f, 24f);
+        private static readonly Vector2 RecordsReflectionPosition = new Vector2(-135.7f, 20.6f), RecordsReflectionSize = new Vector2(45f, 28f);
+        private static readonly Vector2 RecordsBandPosition = new Vector2(103f, 0f), RecordsBandSize = new Vector2(26f, 120f);
+        private const float RecordsBandAngle = -22f, RecordsBandAlpha = .35f, RecordsTextCenter = 42f;
+
+        /// <summary>
+        /// "Recordes", reproducing the approved reference with independent pieces (procedural sprites with real
+        /// transparency; the reference image is not used, the blue sky is not part of any asset):
+        ///   • a discreet soft shadow, the white outer frame, the thin golden inner rim (#E59B00);
+        ///   • the body: butter-gold gradient (#FFF6D5 → #FFE68B → #FFD43B), masked to its own capsule, with the soft
+        ///     top gloss and a diagonal light band on the right; white reflections (stroke + dot) at the top-left;
+        ///   • the stopwatch (golden case outlined in navy, cream face, navy hand) and three golden strokes beside it;
+        ///   • "Recordes" in navy #102B60, rounded font of the menu buttons made heavier with a small face dilate on a
+        ///     material of its own (no faux bold, no outline, no shadow: crisp at the real size);
+        ///   • hover +3% and a slightly brighter gloss, press −3%, ~0.15 s each way; nothing loops.
+        /// Same place (under the tagline, centred on the logo) and the same click.
+        /// </summary>
+        private Button BuildRecordsButton(Transform parent, Vector2 position, TMP_FontAsset font)
+        {
+            RectTransform rect = UISkin.NewRect("RecordsButton", parent, position, RecordsButtonSize);
+            recordsRect = rect;
+            recordsPosition = position;
+            float radius = RecordsButtonSize.y * .5f, bodyInset = RecordsFrameWidth + RecordsRimWidth;
+            RecordsLayer("Shadow", rect, CelebrationSprites.RoundedShadow, RecordsShadow, -CelebrationSprites.ShadowMargin(radius), new Vector2(0f, -4f), radius);
+            Image frame = RecordsLayer("Frame", rect, CelebrationSprites.Rounded, RecordsFrame, 0f, Vector2.zero, radius);
+            RecordsLayer("GoldRim", rect, CelebrationSprites.Rounded, RecordsRim, RecordsFrameWidth, Vector2.zero, radius - RecordsFrameWidth);
+            Image body = RecordsLayer("Body", rect, CelebrationSprites.RoundedButter, Color.white, bodyInset, Vector2.zero, radius - bodyInset);
+            // The gloss and the light band stay inside the body's own rounded shape.
+            body.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            var bodyRect = (RectTransform)body.transform;
+            Image gloss = RecordsLayer("Gloss", bodyRect, CelebrationSprites.RoundedGloss, Color.white, 0f, Vector2.zero, radius - bodyInset);
+            gloss.color = new Color(1f, 1f, 1f, RecordsGlossRest);
+            Image band = UISkin.Picture("LightBand", bodyRect, CelebrationSprites.ShineBand, RecordsBandPosition, RecordsBandSize);
+            band.preserveAspect = false;
+            band.color = new Color(1f, 1f, 1f, RecordsBandAlpha);
+            band.rectTransform.localEulerAngles = new Vector3(0f, 0f, RecordsBandAngle);
+            Image reflections = UISkin.Picture("Reflections", rect, CelebrationSprites.ShineMarks, RecordsReflectionPosition, RecordsReflectionSize);
+            reflections.preserveAspect = false;
+            Image hit = rect.gameObject.AddComponent<Image>();
+            hit.color = Color.clear;
+            hit.raycastTarget = true;
+
+            Image icon = UISkin.Picture("Icon", rect, CelebrationSprites.StopwatchNavy, RecordsIconPosition, RecordsIconSize);
+            Image strokes = UISkin.Picture("Strokes", rect, CelebrationSprites.RecordStrokes, RecordsStrokesPosition, RecordsStrokesSize);
+            TMP_Text label = UISkin.Label("Label", rect, Vector2.zero, new Vector2(RecordsTextMaxWidth + 10f, 60f), RecordsFontSize, font, RecordsInk, TextAlignmentOptions.Center);
+            label.text = "Recordes";
+            CleanTextMaterial.Apply(label, font, RecordsFontSize, RecordsInk, RecordsInk, 0f, Color.clear, 0f, RecordsFontDilate);
+            // The reference's text block is about 180 units wide; a wider font never runs into the stopwatch.
+            float width = label.GetPreferredValues(label.text).x;
+            if (width > RecordsTextMaxWidth) label.fontSize = label.fontSizeMax = RecordsFontSize * RecordsTextMaxWidth / width;
+            label.rectTransform.anchoredPosition = new Vector2(RecordsTextCenter, 1f);
+            label.transform.SetAsLastSibling();
+
+            Button button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = body;
+            ColorBlock colors = button.colors;
+            colors.normalColor = colors.highlightedColor = colors.selectedColor = Color.white;
+            colors.pressedColor = new Color(.96f, .94f, .88f);
+            colors.disabledColor = new Color(.82f, .82f, .84f, 1f);
+            colors.fadeDuration = .15f;
+            button.colors = colors;
+            // Its own soft motion: +3% on hover, −3% while pressed, ~0.15 s (no MenuButtonFeedback here).
+            rect.gameObject.AddComponent<ButtonHoverGlow>().Configure(gloss, RecordsGlossRest, RecordsGlossHover, 1.03f, .97f, .15f);
+            frame.raycastTarget = icon.raycastTarget = strokes.raycastTarget = reflections.raycastTarget = band.raycastTarget = false;
+            return button;
+        }
+
+        private static Image RecordsLayer(string name, RectTransform parent, Sprite sprite, Color color, float inset, Vector2 offset, float radius)
+        {
+            RectTransform rect = UISkin.NewRect(name, parent, Vector2.zero, Vector2.zero);
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(inset, inset) + offset;
+            rect.offsetMax = new Vector2(-inset, -inset) + offset;
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.sprite = sprite; image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(Mathf.Max(1f, radius));
+            image.color = color; image.raycastTarget = false;
+            return image;
+        }
+
         private IEnumerator Start()
         {
             if (menuCard == null) yield break;
@@ -272,8 +371,10 @@ namespace Memora.Views
                 menuCard.anchoredPosition = menuCardPosition + Vector2.right * (1f - UIMotion.EaseOutCubic(t)) * 70f;
                 if (logo != null) logo.localScale = Vector3.one * Mathf.LerpUnclamped(.9f, 1f, UIMotion.EaseOutBack(Mathf.Clamp01(t * 1.2f)));
                 if (tagline != null) tagline.anchoredPosition = new Vector2(0f, -100f - (1f - UIMotion.EaseOutCubic(Mathf.Clamp01((t - .25f) / .75f))) * 18f);
+                if (recordsRect != null) recordsRect.anchoredPosition = recordsPosition + Vector2.down * (1f - UIMotion.EaseOutCubic(Mathf.Clamp01((t - .35f) / .65f))) * 18f;
                 yield return null;
             }
+            if (recordsRect != null) recordsRect.anchoredPosition = recordsPosition;
             menuCard.anchoredPosition = menuCardPosition;
             if (logo != null)
             {

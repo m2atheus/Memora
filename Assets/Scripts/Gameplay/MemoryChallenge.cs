@@ -103,6 +103,10 @@ namespace Memora.Gameplay
         public bool IsConnectionChallenge { get; private set; }
         /// <summary>The connection bank of the second phase (null when the scene has none: phase 2 then keeps the card pool).</summary>
         public ConnectionCardBank ConnectionBank => connectionBank;
+        /// <summary>Dark blue of the subject in the "Resposta correta!" title (the title itself is dark green).</summary>
+        private const string QuizTopicInk = "1B3A6B";
+        /// <summary>"Perguntas e Respostas": the first card of an attempt was revealed (its text can be shown larger).</summary>
+        public event Action<CardData> QuizCardRevealed;
         /// <summary>The running challenge matches a question with its answer (houses 11-15).</summary>
         public bool IsQuizChallenge { get; private set; }
         /// <summary>The questions bank of the third phase (null when the scene has none: phase 3 then keeps its old cards).</summary>
@@ -478,7 +482,8 @@ namespace Memora.Gameplay
             float spacing = grid != null ? grid.spacing.x : 20f;
             // Same area the challenge panel reserves for its grid: cards grow up to 120% with few cards and shrink
             // only as much as needed with many (never distorted).
-            Layout = MemoryGridLayout.Compute(total, cell, spacing, ChallengePanelLayout.MaxGridArea, ChallengePanelLayout.MaxCardScale);
+            Layout = MemoryGridLayout.Compute(total, cell, spacing, ChallengePanelLayout.MaxGridArea,
+                IsQuizChallenge ? ChallengePanelLayout.QuizMaxCardScale : ChallengePanelLayout.MaxCardScale);
             // The grid component is kept for its authored cell/spacing values; positions are set here instead,
             // because a GridLayoutGroup cannot centre an incomplete last row.
             if (grid != null)
@@ -530,7 +535,13 @@ namespace Memora.Gameplay
             {
                 case MemoryCardKind.Special: return TryRevealSpecial();
                 case MemoryCardKind.Empty: return TryRevealEmpty(slot);
-                default: return Session.TrySelect(sessionOfSlot[slot]);
+                default:
+                    if (!Session.TrySelect(sessionOfSlot[slot])) return false;
+                    // Reading aid ("Perguntas e Respostas"): the first card of an attempt, now face up, can be read larger
+                    // in the panel. Only that revealed card's own text: nothing hidden, no hint, no effect on the rules
+                    // (the second card is picked as always; its result replaces the reading strip).
+                    if (IsQuizChallenge && Session.HasPendingSelection) QuizCardRevealed?.Invoke(Session.Cards[sessionOfSlot[slot]].Data);
+                    return true;
             }
         }
 
@@ -748,7 +759,7 @@ namespace Memora.Gameplay
             if (connection && Session.IsCompleted) resolveRemaining = ConnectionInsight.FinalReadSeconds(pair.explanation);
             QuizCardBank.Pair question = null;
             bool answered = result.IsMatch && IsQuizChallenge && quizBank != null && quizBank.TryGetPair(result.Second.Data.AssociationId, out question);
-            if (answered && Session.IsCompleted) resolveRemaining = ConnectionInsight.FinalReadSeconds(question.question + " " + question.answer);
+            if (answered && Session.IsCompleted) resolveRemaining = ConnectionInsight.FinalReadSeconds(question.topic + " " + question.answer);
             if (!result.IsMatch)
                 for (int i = 0; i < Session.Cards.Count; i++)
                 {
@@ -773,11 +784,16 @@ namespace Memora.Gameplay
                     ? solo ? "Muito bem! Você encontrou a resposta!" : "Muito bem! Encontrou a resposta, continue jogando!"
                     : solo ? "Essa carta não responde a essa pergunta. Tente outra!"
                     : "Essa carta não responde a essa pergunta. Lembrem onde elas estão!");
-                // The strip repeats the question with its answer (the cards stay revealed as well).
+                // The strip confirms it ("Resposta correta!"), names the subject in a few words and shows the answer; the
+                // full question stays on its card, revealed next to it (the bank's question text is never changed).
                 if (answered)
-                    ConnectionFound?.Invoke(new ConnectionInsight(question.id, ChallengeMechanics.QuizFoundTitle,
-                        QuizCardBank.ForDisplay(question.question) + " <b>" + QuizCardBank.ForDisplay(question.answer) + "</b>",
-                        ChallengeMechanics.QuizTitle, Session.IsCompleted, "<b>" + QuizCardBank.ForDisplay(question.answer) + "</b>"));
+                {
+                    string title = ChallengeMechanics.QuizFoundTitle;
+                    // (The title font has no "·": a light green bar separates the confirmation from the subject.)
+                    if (!string.IsNullOrWhiteSpace(question.topic)) title += "  <color=#5CB276>|</color>  <color=#" + QuizTopicInk + ">" + question.topic + "</color>";
+                    string answer = "<b>" + QuizCardBank.ForDisplay(question.answer) + "</b>";
+                    ConnectionFound?.Invoke(new ConnectionInsight(question.id, title, answer, ChallengeMechanics.QuizTitle, Session.IsCompleted, answer));
+                }
                 return;
             }
             FeedbackChanged?.Invoke(result.IsMatch

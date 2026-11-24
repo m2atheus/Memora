@@ -35,6 +35,8 @@ namespace Memora.Gameplay
             public int number;
             [TextArea(2, 4)] public string question;
             [TextArea(2, 4)] public string answer;
+            [Tooltip("Tema curto mostrado na faixa de acerto (ex.: Separação do lixo). Só apresentação: a pergunta não muda.")]
+            public string topic;
             public Sprite questionImage;
             public Sprite answerImage;
             [Tooltip("Associações que nunca aparecem no mesmo desafio que esta (respostas que serviriam a outra pergunta).")]

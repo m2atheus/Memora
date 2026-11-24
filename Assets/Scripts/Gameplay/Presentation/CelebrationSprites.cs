@@ -33,7 +33,8 @@ namespace Memora.Gameplay
         public static readonly string[] Names =
         {
             "Rounded", "RoundedGradient", "RoundedGloss", "SoftShadow", "RoundedShadow", "RoundedRing6", "Trophy", "Laurel", "Sparkle", "Burst",
-            "Medal1", "Medal2", "Medal3", "Medal4", "WithdrawnBadge", "Sunburst", "Rays", "House", "Play", "Save", "Flag", "Close"
+            "Medal1", "Medal2", "Medal3", "Medal4", "WithdrawnBadge", "Sunburst", "Rays", "House", "Play", "Save", "Flag", "Close",
+            "Stopwatch", "StopwatchBadge", "StopwatchGold", "ArrowBack", "RoundedButter", "ShineMarks", "StopwatchNavy", "RecordStrokes", "ShineBand"
         };
 
         private static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
@@ -84,6 +85,27 @@ namespace Memora.Gameplay
         public static Sprite Close => Get("Close");
         /// <summary>Medal with ribbons: 1 gold, 2 silver, 3 bronze, 4+ blue. The number is a TMP label on top.</summary>
         public static Sprite Medal(int placement) => Get("Medal" + Mathf.Clamp(placement, 1, 4));
+        /// <summary>White stopwatch icon (tinted): times on the final screen and in the records.</summary>
+        public static Sprite Stopwatch => Get("Stopwatch");
+        /// <summary>Coloured stopwatch (cream face, blue case, gold crown): the "Recordes" button and the records title.</summary>
+        public static Sprite StopwatchBadge => Get("StopwatchBadge");
+        /// <summary>Gold-cased stopwatch with a cream face and a blue crown: the "Melhores tempos" title icon.</summary>
+        public static Sprite StopwatchGold => Get("StopwatchGold");
+        /// <summary>White rounded arrow pointing left (tinted): the "Voltar" button.</summary>
+        public static Sprite ArrowBack => Get("ArrowBack");
+        /// <summary>
+        /// 9-sliced rounded fill with a baked butter-gold gradient (#FFF6D5 → #FFE68B → #FFD43B, top to bottom), used at
+        /// full height (corner radius = half the height) so the whole gradient spans the shape: the "Recordes" body.
+        /// </summary>
+        public static Sprite RoundedButter => Get("RoundedButter");
+        /// <summary>White reflections (a curved stroke and a dot) for the top-left corner of the "Recordes" button.</summary>
+        public static Sprite ShineMarks => Get("ShineMarks");
+        /// <summary>Golden stopwatch outlined in navy, cream face, navy hand: the "Recordes" button icon.</summary>
+        public static Sprite StopwatchNavy => Get("StopwatchNavy");
+        /// <summary>Three short golden strokes fanning up-right, beside the "Recordes" stopwatch.</summary>
+        public static Sprite RecordStrokes => Get("RecordStrokes");
+        /// <summary>Soft white band (transparent at both sides): the diagonal light streak of the "Recordes" button.</summary>
+        public static Sprite ShineBand => Get("ShineBand");
 
         private static Sprite Get(string name)
         {
@@ -122,6 +144,15 @@ namespace Memora.Gameplay
                 case "Save": return Draw(name, 128, 128, readable, SavePixel);
                 case "Flag": return Draw(name, 128, 128, readable, FlagPixel);
                 case "Close": return Draw(name, 128, 128, readable, ClosePixel);
+                case "Stopwatch": return Draw(name, 128, 128, readable, StopwatchPixel);
+                case "StopwatchBadge": return Draw(name, 160, 160, readable, StopwatchBadgePixel);
+                case "StopwatchGold": return Draw(name, 160, 160, readable, StopwatchGoldPixel);
+                case "ArrowBack": return Draw(name, 128, 128, readable, ArrowBackPixel);
+                case "RoundedButter": return Draw(name, SliceSize, SliceSize, readable, RoundedButterPixel);
+                case "ShineMarks": return Draw(name, 128, 80, readable, ShineMarksPixel);
+                case "StopwatchNavy": return Draw(name, 160, 160, readable, StopwatchNavyPixel);
+                case "RecordStrokes": return Draw(name, 96, 96, readable, RecordStrokesPixel);
+                case "ShineBand": return Draw(name, 128, 16, readable, ShineBandPixel);
                 case "Medal1": return Draw(name, 160, 208, readable, p => MedalPixel(p, 1));
                 case "Medal2": return Draw(name, 160, 208, readable, p => MedalPixel(p, 2));
                 case "Medal3": return Draw(name, 160, 208, readable, p => MedalPixel(p, 3));
@@ -401,6 +432,17 @@ namespace Memora.Gameplay
             return White(Mathf.Clamp01(.5f - shape));
         }
 
+        /// <summary>A short shaft and an open arrow head pointing left, round caps, white.</summary>
+        private static Color ArrowBackPixel(Vector2 p)
+        {
+            Vector2 tip = new Vector2(30f, 64f);
+            float shaft = SegmentDistance(p, tip, new Vector2(102f, 64f));
+            float upper = SegmentDistance(p, tip, new Vector2(64f, 98f));
+            float lower = SegmentDistance(p, tip, new Vector2(64f, 30f));
+            float arrow = Mathf.Min(shaft, Mathf.Min(upper, lower)) - 10f;
+            return White(Mathf.Clamp01(.5f - arrow));
+        }
+
         private static Color ClosePixel(Vector2 p)
         {
             float cross = Mathf.Min(SegmentDistance(p, new Vector2(30f, 30f), new Vector2(98f, 98f)),
@@ -421,9 +463,175 @@ namespace Memora.Gameplay
             return White(Mathf.Clamp01(.5f - shape));
         }
 
+        /// <summary>
+        /// Stopwatch outline in white: a round case (ring), the crown and its stem on top, a small side button, the
+        /// hand pointing up-right and the centre pin. Everything else is transparent.
+        /// </summary>
+        private static Color StopwatchPixel(Vector2 p)
+        {
+            Vector2 c = new Vector2(64f, 56f);
+            float ring = Mathf.Abs(Vector2.Distance(p, c) - 41f) - 7f;
+            float crown = Box(p - new Vector2(64f, 117f), new Vector2(15f, 6f), 4f);
+            float stem = Box(p - new Vector2(64f, 104f), new Vector2(6f, 9f), 2f);
+            Vector2 side = Rotate(p - new Vector2(99f, 92f), -45f);
+            float button = Box(side, new Vector2(9f, 5f), 3f);
+            float hand = SegmentDistance(p, c, c + new Vector2(17f, 20f)) - 5f;
+            float tick = SegmentDistance(p, c + new Vector2(0f, 24f), c + new Vector2(0f, 29f)) - 3.5f;
+            float pin = Vector2.Distance(p, c) - 8f;
+            float shape = Mathf.Min(Mathf.Min(Mathf.Min(ring, crown), Mathf.Min(stem, button)), Mathf.Min(Mathf.Min(hand, tick), pin));
+            return White(Mathf.Clamp01(.5f - shape));
+        }
+
+        /// <summary>Coloured stopwatch: blue case with a navy outline, cream face, gold crown and button, navy hand.</summary>
+        private static Color StopwatchBadgePixel(Vector2 p)
+            => CasedStopwatchPixel(p, new Color32(36, 96, 214, 255), new Color32(92, 160, 255, 255), new Color32(22, 52, 120, 255),
+                GoldDeep, GoldLight, GoldLine);
+
+        /// <summary>
+        /// Butter-gold gradient in the rounded shape (the "Recordes" button body): cream #FFF6D5 at the top, light
+        /// yellow #FFE68B in the middle, golden yellow #FFD43B at the bottom. Never orange or metallic.
+        /// </summary>
+        private static Color RoundedButterPixel(Vector2 p)
+        {
+            Color bottom = new Color32(255, 212, 59, 255), middle = new Color32(255, 230, 139, 255), top = new Color32(255, 246, 213, 255);
+            float t = Ramp(6f, 122f, p.y);
+            Color body = t < .5f ? Color.Lerp(bottom, middle, t * 2f) : Color.Lerp(middle, top, (t - .5f) * 2f);
+            body.a = RoundedAlpha(p);
+            return body;
+        }
+
+        /// <summary>
+        /// White reflections for the top-left of a glossy capsule: a short curved stroke following the corner and a
+        /// small dot below it, round ends.
+        /// </summary>
+        private static Color ShineMarksPixel(Vector2 p)
+        {
+            Vector2 c = new Vector2(90f, -24f);
+            const float radius = 84f, from = 100f, to = 138f;
+            float angle = Mathf.Atan2(p.y - c.y, p.x - c.x) * Mathf.Rad2Deg;
+            float stroke;
+            if (angle >= from && angle <= to) stroke = Mathf.Abs(Vector2.Distance(p, c) - radius);
+            else
+            {
+                Vector2 a = c + new Vector2(Mathf.Cos(from * Mathf.Deg2Rad), Mathf.Sin(from * Mathf.Deg2Rad)) * radius;
+                Vector2 b = c + new Vector2(Mathf.Cos(to * Mathf.Deg2Rad), Mathf.Sin(to * Mathf.Deg2Rad)) * radius;
+                stroke = Mathf.Min(Vector2.Distance(p, a), Vector2.Distance(p, b));
+            }
+            stroke -= 7f;
+            Vector2 dotCentre = c + new Vector2(Mathf.Cos(157f * Mathf.Deg2Rad), Mathf.Sin(157f * Mathf.Deg2Rad)) * radius;
+            float dot = Vector2.Distance(p, dotCentre) - 7f;
+            return White(Mathf.Clamp01(.5f - Mathf.Min(stroke, dot)));
+        }
+
+        /// <summary>
+        /// The "Recordes" stopwatch: a golden-yellow case outlined in navy, a cream face with a thin darker-gold edge,
+        /// four navy hour marks, a navy hand pointing up-right with its pin, and a golden crown on a short stem (navy
+        /// outline). No side button.
+        /// </summary>
+        private static Color StopwatchNavyPixel(Vector2 p)
+        {
+            Vector2 c = new Vector2(80f, 70f);
+            Color navy = new Color32(16, 43, 96, 255);
+            float caseDistance = Vector2.Distance(p, c) - 60f;
+            float crown = Mathf.Min(Box(p - new Vector2(80f, 147f), new Vector2(21f, 9f), 6f), Box(p - new Vector2(80f, 131f), new Vector2(8f, 10f), 2f));
+            float shape = Mathf.Min(caseDistance, crown);
+            if (shape > 2f) return Color.clear;
+            Color gold = Color.Lerp(new Color32(255, 186, 18, 255), new Color32(255, 222, 80, 255), Mathf.InverseLerp(12f, 156f, p.y));
+            if (crown < caseDistance) return Outlined(crown, 4.5f, gold, navy);
+            Color body = Outlined(caseDistance, 5f, gold, navy);
+            float face = Vector2.Distance(p, c) - 44f;
+            if (face < 1f)
+            {
+                Color cream = Color.Lerp(new Color32(255, 241, 214, 255), new Color32(255, 250, 236, 255), Mathf.InverseLerp(30f, 110f, p.y));
+                body = Color.Lerp(body, Outlined(face, 2.5f, cream, new Color32(222, 150, 0, 255)), Mathf.Clamp01(.5f - face));
+                float marks = float.MaxValue;
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = i * 90f * Mathf.Deg2Rad;
+                    Vector2 dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+                    marks = Mathf.Min(marks, SegmentDistance(p, c + dir * 30f, c + dir * 37f) - 3.2f);
+                }
+                float hand = SegmentDistance(p, c, c + new Vector2(17f, 19f)) - 4.2f;
+                float pin = Vector2.Distance(p, c) - 6.5f;
+                body = Color.Lerp(body, navy, Mathf.Clamp01(.5f - Mathf.Min(marks, Mathf.Min(hand, pin))));
+            }
+            body.a = Mathf.Clamp01(.5f - caseDistance);
+            return body;
+        }
+
+        /// <summary>Three short golden strokes with round ends, fanning up and to the right ("conquista").</summary>
+        private static Color RecordStrokesPixel(Vector2 p)
+        {
+            float a = SegmentDistance(p, new Vector2(19f, 66f), new Vector2(42f, 88f));
+            float b = SegmentDistance(p, new Vector2(31f, 46f), new Vector2(74f, 63f));
+            float c = SegmentDistance(p, new Vector2(38f, 20f), new Vector2(81f, 9f));
+            float strokes = Mathf.Min(a, Mathf.Min(b, c)) - 6.5f;
+            Color yellow = new Color32(255, 198, 24, 255);
+            yellow.a = Mathf.Clamp01(.5f - strokes);
+            return yellow;
+        }
+
+        /// <summary>Soft white band (fades in and out across its width): a diagonal light streak, stretched and rotated.</summary>
+        private static Color ShineBandPixel(Vector2 p) => White(Ramp(2f, 44f, p.x) * (1f - Ramp(84f, 126f, p.x)));
+
+        /// <summary>
+        /// Gold stopwatch: gold case with its darker gold line, cream face, navy hand and marks, a blue crown and side
+        /// button. Made for the blue title band of "Melhores tempos" (it stands out from the blue, matches the medals).
+        /// </summary>
+        private static Color StopwatchGoldPixel(Vector2 p)
+            => CasedStopwatchPixel(p, GoldDeep, GoldLight, GoldLine,
+                new Color32(36, 96, 214, 255), new Color32(92, 160, 255, 255), new Color32(22, 52, 120, 255));
+
+        /// <summary>Shared drawing of the coloured stopwatches: case colours, then crown/button colours.</summary>
+        private static Color CasedStopwatchPixel(Vector2 p, Color caseBottom, Color caseTop, Color caseLine, Color crownBottom, Color crownTop, Color crownLine)
+        {
+            Vector2 c = new Vector2(80f, 70f);
+            Color navy = new Color32(22, 52, 120, 255);
+            float caseDistance = Vector2.Distance(p, c) - 60f;
+            float crown = Box(p - new Vector2(80f, 148f), new Vector2(20f, 8f), 6f);
+            float stem = Box(p - new Vector2(80f, 133f), new Vector2(8f, 10f), 3f);
+            float button = Box(Rotate(p - new Vector2(127f, 120f), -45f), new Vector2(12f, 7f), 4f);
+            float gold = Mathf.Min(crown, Mathf.Min(stem, button));
+            float shape = Mathf.Min(caseDistance, gold);
+            if (shape > 2f) return Color.clear;
+            if (gold < caseDistance)
+                return Outlined(gold, 3.5f, Color.Lerp(crownBottom, crownTop, Mathf.InverseLerp(110f, 156f, p.y)), crownLine);
+            Color blue = Color.Lerp(caseBottom, caseTop, Mathf.InverseLerp(10f, 130f, p.y));
+            Color body = Outlined(caseDistance, 4.5f, blue, caseLine);
+            float face = Vector2.Distance(p, c) - 46f;
+            if (face < 1f)
+            {
+                Color cream = Color.Lerp(new Color32(255, 244, 214, 255), new Color32(255, 252, 240, 255), Mathf.InverseLerp(30f, 110f, p.y));
+                body = Color.Lerp(body, cream, Mathf.Clamp01(.5f - face));
+                // Four hour marks, the hand (up-right) and the pin, in navy.
+                float marks = float.MaxValue;
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = i * 90f * Mathf.Deg2Rad;
+                    Vector2 dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+                    marks = Mathf.Min(marks, SegmentDistance(p, c + dir * 34f, c + dir * 41f) - 3f);
+                }
+                float hand = SegmentDistance(p, c, c + new Vector2(20f, 24f)) - 4.5f;
+                float pin = Vector2.Distance(p, c) - 7f;
+                float ink = Mathf.Min(marks, Mathf.Min(hand, pin));
+                body = Color.Lerp(body, navy, Mathf.Clamp01(.5f - ink));
+                // A soft gloss on the upper left of the face.
+                float gloss = Mathf.Clamp01(1f - Vector2.Distance(p, c + new Vector2(-18f, 22f)) / 26f) * .35f;
+                body = Color.Lerp(body, Color.white, gloss * Mathf.Clamp01(.5f - face));
+            }
+            body.a = Mathf.Clamp01(.5f - caseDistance);
+            return body;
+        }
+
         // =============================================================================================================
         // Helpers
         // =============================================================================================================
+
+        private static Vector2 Rotate(Vector2 v, float degrees)
+        {
+            float r = degrees * Mathf.Deg2Rad, cos = Mathf.Cos(r), sin = Mathf.Sin(r);
+            return new Vector2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+        }
 
         private static Color White(float alpha) => new Color(1f, 1f, 1f, alpha);
 

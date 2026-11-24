@@ -25,11 +25,18 @@ namespace Memora.Core
         public GameManager Game => gameManager;
         public SceneLoader Loader => loader;
         public SaveManager Saves { get; private set; }
+        /// <summary>Local records ("Melhores tempos"), in the same folder as the save.</summary>
+        public RankingService Records { get; private set; }
 
+        /// <summary>Uses <paramref name="source"/> for the save and a records file in the same folder.</summary>
         public void ConfigurePersistence(SaveManager source)
+            => ConfigurePersistence(source, source != null ? new RankingService(System.IO.Path.GetDirectoryName(source.FilePath)) : null);
+
+        public void ConfigurePersistence(SaveManager source, RankingService records)
         {
             if (currentScreen != null) throw new System.InvalidOperationException("Configure persistence before binding a screen.");
             Saves = source ?? throw new System.ArgumentNullException(nameof(source));
+            Records = records ?? throw new System.ArgumentNullException(nameof(records));
         }
 
         private void Awake()
@@ -37,6 +44,7 @@ namespace Memora.Core
             if (gameManager == null) gameManager = GetComponent<GameManager>();
             if (loader == null) loader = GetComponent<SceneLoader>();
             Saves = new SaveManager(Application.persistentDataPath);
+            Records = new RankingService(Application.persistentDataPath);
             DontDestroyOnLoad(gameObject);
             loader.SceneOpened += OnSceneOpened;
             loader.LoadFailed += OnLoadFailed;
@@ -184,6 +192,9 @@ namespace Memora.Core
                 // Each player's own history of connection pairs (none in older saves).
                 gameManager.RestoreConnectionHistories(result.Data.connectionHistory);
             }
+            // Each player's play time continues from what was saved (never reset). A save without time data keeps
+            // playing normally but can never produce an official record.
+            gameManager.RestoreTimes(result.Data.matchId, result.Data.playerTimes);
             if (!gameManager.TryStartPlaying()) { error = "Não foi possível retomar a partida."; return false; }
             newGamePending = false;
             return loader.TryLoad(gameManager.Levels.CurrentLevel.SceneName, out error);
@@ -205,10 +216,39 @@ namespace Memora.Core
                 error = "Prepare uma equipe antes de salvar a partida.";
                 return false;
             }
+            // Completion times are written to the records before the checkpoint, so the save carries their
+            // "recorded" flag; a result id already in the records is never added again (even if this save fails).
+            RecordFinishedTimes();
             return Saves.TrySave(CaptureLevelStart(), true, out error);
         }
 
         public bool TrySaveProgress(out string error) => TrySaveLevelStart(out error);
+
+        /// <summary>
+        /// Writes every completed, eligible and not yet recorded time of the match to the records (Solo or
+        /// Multiplayer by the number of participants, in the match's difficulty). Returns how many were added. A failed
+        /// write is tried again with the next save; nothing is ever counted twice.
+        /// </summary>
+        public int RecordFinishedTimes()
+        {
+            if (Records == null) return 0;
+            int added = 0;
+            IReadOnlyList<PlayerData> roster = gameManager.Players.Players;
+            foreach (PlayerTimeTracker.PlayerTime time in gameManager.Times.PendingRecords())
+            {
+                PlayerData player = null;
+                foreach (PlayerData candidate in roster) if (candidate.Id == time.PlayerId) player = candidate;
+                RankingEntry entry = RankingService.CreateEntry(time, player, gameManager.Difficulty, roster.Count, System.DateTime.UtcNow);
+                if (entry == null) continue;
+                switch (Records.TryRecord(entry, out bool newRecord))
+                {
+                    case RecordResult.Added: gameManager.Times.MarkRecorded(time.PlayerId, newRecord); added++; break;
+                    // Stored by an earlier attempt whose save did not complete: only the flag was missing.
+                    case RecordResult.AlreadyRecorded: gameManager.Times.MarkRecorded(time.PlayerId, Records.IsBest(entry.id)); break;
+                }
+            }
+            return added;
+        }
 
         private SaveData CaptureLevelStart()
         {
@@ -231,6 +271,9 @@ namespace Memora.Core
                 data.RefreshBoardSummary();
             }
             data.SetDifficulty(gameManager.Difficulty);
+            // Individual times (accumulated, frozen, completed, recorded) and the match id of their result ids.
+            data.matchId = gameManager.Times.MatchId;
+            data.playerTimes = gameManager.Times.ToSaved();
             return data;
         }
 

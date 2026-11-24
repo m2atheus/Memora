@@ -40,6 +40,54 @@ namespace Memora.Controllers
         public MemoryChallenge Challenge => challenge;
         public GameplayUI UI => ui;
         public bool IsTransitioning => transitioning;
+        /// <summary>The window is in focus and the app is not suspended (no time is counted otherwise).</summary>
+        private bool appActive = true;
+
+        // ---------- Individual play time ----------
+
+        /// <summary>
+        /// The active player is really playing right now: their own challenge is open on screen and accepts cards
+        /// (choosing, solving, reading the question or the explanation, thinking). False during another player's
+        /// turn, the pause menu and the withdrawal confirmation, a banner or arrival card, a special card or a
+        /// shuffle, a piece walking, a scene load, the final screen, or with the window out of focus / suspended.
+        /// </summary>
+        public bool IsCountingTime
+            => session != null && appActive && session.Game.IsPlaying && !session.Loader.IsLoading
+                && challengeOwner != null && session.Game.Turns.ActivePlayer != null && challengeOwner.Id == session.Game.Turns.ActivePlayer.Id
+                && !transitioning && ui.ChallengeVisible && !ui.PauseVisible && !ui.WithdrawConfirmVisible && !ui.CompletionVisible
+                && !ui.TurnBannerVisible && !ui.ArrivalVisible && !challenge.IsLocked && !challenge.IsShuffling && !boardView.IsMoving;
+
+        /// <summary>
+        /// One step of the active player's own time per frame, from Unity's real (unscaled, monotonic) frame time,
+        /// clamped by the tracker so a long frame (a hitch, a resumed app) never adds a jump.
+        /// </summary>
+        private void Update()
+        {
+            if (IsCountingTime) session.Game.AccumulateActiveTime(Time.unscaledDeltaTime);
+        }
+
+        /// <summary>The window lost (or got back) the focus: no time is counted while it is out of focus.</summary>
+        private void OnApplicationFocus(bool focus) => appActive = focus;
+
+        /// <summary>
+        /// Suspended (mobile background, minimised): nothing is counted, and an ordinary moment of play (no transition
+        /// under way) is saved, so the time played so far is kept even if the app is closed from the background.
+        /// </summary>
+        private void OnApplicationPause(bool paused)
+        {
+            appActive = !paused;
+            if (paused) SaveIfSteady();
+        }
+
+        private void OnApplicationQuit() => SaveIfSteady();
+
+        /// <summary>Saves only in the same steady state a found pair is saved in (never in the middle of a transition).</summary>
+        private void SaveIfSteady()
+        {
+            if (session == null || transitioning || challengeOwner == null) return;
+            if (!session.Game.IsPlaying && session.Game.StateMachine.CurrentState != GameState.Paused) return;
+            SaveProgress();
+        }
 
         private void OnEnable()
         {
@@ -59,6 +107,8 @@ namespace Memora.Controllers
             challenge.EmptyRevealed += OnEmptyRevealed;
             // "Memória das Conexões": the explanation of each connection found (presentation only, no rule involved).
             challenge.ConnectionFound += ui.ShowConnectionInsight;
+            // "Perguntas e Respostas": reading aid for the revealed card (presentation only).
+            challenge.QuizCardRevealed += ui.ShowQuizReading;
         }
         private void OnDisable()
         {
@@ -78,6 +128,7 @@ namespace Memora.Controllers
             challenge.MismatchHidden -= OnMismatchHidden;
             challenge.EmptyRevealed -= OnEmptyRevealed;
             challenge.ConnectionFound -= ui.ShowConnectionInsight;
+            challenge.QuizCardRevealed -= ui.ShowQuizReading;
         }
         public void Initialize(MenuSession source)
         {
@@ -656,7 +707,26 @@ namespace Memora.Controllers
         private void ShowFinalResults()
         {
             GameManager game = session.Game;
-            ui.ShowCompletion(game.Ranking, game.WithdrawnPlayers, game.LastStandingPlayer);
+            // Results not yet in the records (e.g. a save that failed) get another chance before they are shown.
+            session.RecordFinishedTimes();
+            ui.ShowCompletion(game.Ranking, game.WithdrawnPlayers, game.LastStandingPlayer, EndTimes(game));
+        }
+
+        /// <summary>
+        /// Each participant's time for the final screen. Only times tracked from the start of the match are shown
+        /// (a match continued from an older save shows the placements as before); "Novo recorde!" is shown for the
+        /// result that is the best of its leaderboard right now.
+        /// </summary>
+        private System.Collections.Generic.Dictionary<string, GameplayUI.EndTime> EndTimes(GameManager game)
+        {
+            var times = new System.Collections.Generic.Dictionary<string, GameplayUI.EndTime>(System.StringComparer.Ordinal);
+            foreach (PlayerTimeTracker.PlayerTime time in game.Times.Times)
+            {
+                if (!time.TrackedFromStart) continue;
+                bool newRecord = time.Recorded && time.NewRecord && session.Records != null && session.Records.IsBest(time.ResultId);
+                times[time.PlayerId] = new GameplayUI.EndTime(time.Seconds, time.Completed, newRecord);
+            }
+            return times;
         }
         public void Resume()
         {

@@ -40,6 +40,12 @@ namespace Memora.Core
                 ? type : SpecialCardType.None;
         /// <summary>Each player's unfinished challenge (keyed by player id), resumed when their turn comes back.</summary>
         private readonly Dictionary<string, SavedChallenge> challengeStates = new Dictionary<string, SavedChallenge>(System.StringComparer.Ordinal);
+        /// <summary>
+        /// Each participant's individual play time (no countdown, no limit: only recorded and shown at the end). It
+        /// grows only through <see cref="AccumulateActiveTime"/>; arrivals freeze it here, in the rules, wherever the
+        /// arrival comes from (a completed challenge, "Avance uma casa", or "save and exit" during the last move).
+        /// </summary>
+        public PlayerTimeTracker Times { get; } = new PlayerTimeTracker();
         public bool IsPlaying => StateMachine.CurrentState == GameState.Playing;
         /// <summary>Difficulty of the match, shared by every participant (only the number of cards depends on it).</summary>
         public GameDifficulty Difficulty => Journey.Difficulty;
@@ -164,6 +170,10 @@ namespace Memora.Core
             string playerId = Turns.ActivePlayer.Id;
             if (!Turns.TryWithdraw(out outcome)) return false;
             ClearChallengeState(playerId);
+            // Withdrawing never completes the path: the time stops and never becomes a record. The same for the
+            // player classified because everyone else withdrew ("Vitória por desistência": time played, not completed).
+            Times.Stop(playerId);
+            if (LastStandingPlayer != null) Times.Stop(LastStandingPlayer.Id);
             if (outcome.EndsMatch) StateMachine.TryTransitionTo(GameState.Finished);
             return true;
         }
@@ -272,6 +282,46 @@ namespace Memora.Core
 
         private static bool IsValidPairId(string id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 64;
 
+        // ---------- Individual play time ----------
+
+        /// <summary>
+        /// Adds one step of active play to the active player's own time. The rules only accept it while the match is
+        /// running (not paused, not finished) and a challenge of that player is open; the board scene decides the
+        /// rest (no animation blocking the grid, no banner, window in focus). Returns the seconds added.
+        /// </summary>
+        public double AccumulateActiveTime(double seconds)
+        {
+            if (isChangingFlow || !IsPlaying || Turns.Phase != TurnPhase.Challenge || Turns.ActivePlayer == null) return 0d;
+            int index = IndexOfPlayer(Turns.ActivePlayer.Id);
+            if (index < 0 || !Journey.IsInRace(index)) return 0d;
+            return Times.Accumulate(Turns.ActivePlayer.Id, seconds);
+        }
+
+        /// <summary>
+        /// Continue: each player's saved time comes back as it was (never reset). Saves without time data continue
+        /// from zero but are never eligible for the records. Players already out of the race have their time frozen:
+        /// arrived players whose completion was not saved (older saves) are stopped without a completion.
+        /// </summary>
+        public void RestoreTimes(string matchId, IEnumerable<SavedPlayerTime> saved)
+        {
+            var ids = new List<string>();
+            foreach (PlayerData player in Players.Players) ids.Add(player.Id);
+            Times.Restore(ids, matchId, saved);
+            for (int i = 0; i < Players.Players.Count; i++)
+            {
+                PlayerTimeTracker.PlayerTime time = Times.Find(Players.Players[i].Id);
+                if (time == null || time.IsStopped) continue;
+                if (Journey.IsPlayerFinished(i) || Journey.IsWithdrawn(i) || Journey.LastStanding == i) Times.Stop(time.PlayerId);
+            }
+        }
+
+        /// <summary>Freezes the completion time of a player who just reached the arrival.</summary>
+        private void FinishTimeIfArrived(string playerId)
+        {
+            int index = IndexOfPlayer(playerId);
+            if (index >= 0 && Journey.IsPlayerFinished(index)) Times.Finish(playerId);
+        }
+
         private bool IsRosterPlayer(string playerId)
         {
             foreach (PlayerData player in Players.Players)
@@ -360,6 +410,10 @@ namespace Memora.Core
                 challengeStates.Clear();
                 // A new match starts with empty histories; a continued one restores the saved histories right after.
                 connectionHistory.Clear();
+                // Every player starts at zero in a new match id; a continued match restores its saved times right after.
+                var timeIds = new List<string>();
+                foreach (PlayerData player in roster) timeIds.Add(player.Id);
+                Times.Configure(timeIds, PlayerTimeTracker.NewMatchId());
                 // A different, individual distribution for every player of every new match; a continued match replaces
                 // it with the saved one.
                 var playerIds = new List<string>();
@@ -425,6 +479,8 @@ namespace Memora.Core
                 SpecialCards.TryExpire(playerId, house);
                 // The challenge is done: the next one is dealt for the new house.
                 ClearChallengeState(playerId);
+                // Reaching the arrival freezes the player's completion time at this exact commit.
+                FinishTimeIfArrived(playerId);
             }
             return true;
         }
@@ -447,6 +503,7 @@ namespace Memora.Core
             // "Volte uma casa" (and an arrival through "Avance uma casa") ends the challenge itself: the player gets
             // a new one next time. "Passar a vez" only ends the turn: the caller keeps the challenge for later.
             if (outcome.Type == SpecialCardType.BackOneHouse || outcome.Arrived) ClearChallengeState(playerId);
+            if (outcome.Arrived) FinishTimeIfArrived(playerId);
             return true;
         }
 

@@ -1123,6 +1123,7 @@ MonoBehaviour:
   confirmButton: {fileID: 212027874}
   cancelButton: {fileID: 1786790692}
   theme: {fileID: 11400000, guid: 9d4e7a2c1f3b48e6b5a0c9d8e7f6a5b4, type: 2}
+  catalog: {fileID: 11400000, guid: 5ed505fc40feed84faa7737a3cc35aa9, type: 2}
 --- !u!114 &269559051
 MonoBehaviour:
   m_ObjectHideFlags: 0

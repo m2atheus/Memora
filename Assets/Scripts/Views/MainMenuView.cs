@@ -25,13 +25,22 @@ namespace Memora.Views
         [SerializeField] private Button confirmButton;
         [SerializeField] private Button cancelButton;
         [SerializeField] private GameplayTheme theme;
+        [Tooltip("Retratos dos personagens na tela \"Melhores tempos\".")]
+        [SerializeField] private Memora.Models.CharacterCatalog catalog;
         private bool canContinue;
+        /// <summary>"Recordes": opens "Melhores tempos" (built in code by the skin).</summary>
+        private Button recordsButton;
+        private RankingUI records;
 
         public event Action NewGameRequested;
         public event Action ContinueRequested;
         public event Action ExitRequested;
+        public event Action RecordsRequested;
         public event Action Confirmed;
         public event Action Cancelled;
+
+        public Button RecordsButton => recordsButton;
+        public RankingUI Records => records;
 
         private void Awake() => ApplySkin();
 
@@ -42,6 +51,8 @@ namespace Memora.Views
             exitButton.onClick.AddListener(OnExit);
             confirmButton.onClick.AddListener(OnConfirm);
             cancelButton.onClick.AddListener(OnCancel);
+            if (recordsButton != null) recordsButton.onClick.AddListener(OnRecords);
+            if (records != null) records.Closed += OnRecordsClosed;
         }
 
         private void OnDisable()
@@ -51,6 +62,26 @@ namespace Memora.Views
             exitButton.onClick.RemoveListener(OnExit);
             confirmButton.onClick.RemoveListener(OnConfirm);
             cancelButton.onClick.RemoveListener(OnCancel);
+            if (recordsButton != null) recordsButton.onClick.RemoveListener(OnRecords);
+            if (records != null) records.Closed -= OnRecordsClosed;
+        }
+
+        private void OnRecords() => RecordsRequested?.Invoke();
+
+        /// <summary>Opens "Melhores tempos" on a leaderboard; the menu waits behind it.</summary>
+        public void ShowRecords(Memora.Core.RankingService service, Memora.Models.RankingMode mode, GameDifficulty difficulty)
+        {
+            if (records == null) return;
+            SetBusy(true);
+            records.Show(service, mode, difficulty);
+        }
+
+        public bool RecordsVisible => records != null && records.IsShown;
+
+        private void OnRecordsClosed()
+        {
+            SetBusy(false);
+            FocusDefault();
         }
 
         private void OnNewGame() => NewGameRequested?.Invoke();
@@ -71,6 +102,7 @@ namespace Memora.Views
             newGameButton.interactable = !busy;
             continueButton.interactable = !busy && canContinue;
             exitButton.interactable = !busy;
+            if (recordsButton != null) recordsButton.interactable = !busy;
             RefreshLabels();
         }
 

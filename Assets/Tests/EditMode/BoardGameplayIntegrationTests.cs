@@ -125,6 +125,20 @@ namespace Memora.Tests
                 else AssertGrid(controller.Challenge, 5, 2);
                 BoardGameplayPreview.CaptureCurrent("memory-" + count);
                 string[] ids = session.Game.Players.Players.Select(player => player.Id).ToArray();
+                if (count == 2)
+                {
+                    // Individual time: only the active player's own clock runs while their challenge is open, the other
+                    // player's waits for their turn, and the pause menu stops it.
+                    yield return new WaitForSecondsRealtime(.3f);
+                    if (Application.isFocused) Assert.That(session.Game.Times.SecondsOf(ids[0]), Is.GreaterThan(0d), "The active player's clock runs.");
+                    Assert.That(session.Game.Times.SecondsOf(ids[1]), Is.Zero, "The other player's clock waits for their turn.");
+                    Button("PauseButton").onClick.Invoke();
+                    double paused = session.Game.Times.SecondsOf(ids[0]);
+                    yield return new WaitForSecondsRealtime(.3f);
+                    Assert.That(session.Game.Times.SecondsOf(ids[0]), Is.EqualTo(paused), "Paused: the clock stops.");
+                    Button("ResumeButton").onClick.Invoke();
+                    yield return Ready(controller);
+                }
                 if (count == 1)
                 {
                     // Solo: an empty card and a wrong pair never hand the turn to anyone; the player keeps trying.
@@ -202,6 +216,13 @@ namespace Memora.Tests
                     Assert.That(controller.UI.CompletionMessageText, Does.Contain("Parabéns, <b>" + names[0] + "</b>! Você completou o percurso!"), "Solo: the player is congratulated by name.");
                     Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[0] }), "Solo: the player alone, highlighted.");
                     Assert.That(controller.UI.ArrivalVisible, Is.False, "Solo ends at once: no intermediate arrival card.");
+                    Assert.That(controller.UI.CompletionTimeText, Does.StartWith("Tempo de conclusão: "), "Solo: the completion time on the winner card.");
+                    Assert.That(controller.UI.TimeRankingAvailable, Is.False, "Solo: no time ranking tab.");
+                    if (Application.isFocused)
+                    {
+                        Assert.That(session.Records.Top(RankingMode.Solo, GameDifficulty.Medium).Select(entry => entry.playerName), Is.EqualTo(new[] { names[0] }), "Recorded in Solo / Médio.");
+                        Assert.That(controller.UI.NewRecordVisible && controller.UI.NewRecordOwner == names[0], Is.True, "The first time of the leaderboard: \"Novo recorde!\".");
+                    }
                     Assert.That(Button("PlayAgainButton").gameObject.activeInHierarchy && Button("FinishReturnButton").gameObject.activeInHierarchy, Is.True);
                     BoardGameplayPreview.CaptureCurrent("completed-1");
                     Button("FinishReturnButton").onClick.Invoke();
@@ -273,6 +294,24 @@ namespace Memora.Tests
                     Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[0], names[1] }), "Final ranking in arrival order.");
                     Assert.That(controller.UI.CompletionPlacements, Is.EqualTo(new[] { 1, 2 }));
                     Assert.That(session.Saves.Load().Data.arrivalOrder, Is.EqualTo(new[] { ids[0], ids[1] }));
+                    // Each finisher's own time (shown only now), the "Ranking de tempo" tab, and one record per result.
+                    Assert.That(controller.UI.CompletionTimeText, Does.StartWith("Tempo de conclusão: "), "The winner's completion time.");
+                    Assert.That(controller.UI.CompletionRowStatuses.Single(), Does.Match(@"^\d{2}min \d{2}s$"), "The other finisher's own time.");
+                    Assert.That(session.Saves.Load().Data.playerTimes.All(time => time.completed && time.stopped), Is.True, "Final times are saved.");
+                    if (Application.isFocused)
+                    {
+                        Assert.That(controller.UI.TimeRankingAvailable, Is.True);
+                        Assert.That(controller.UI.ShowTimeRanking(true), Is.True);
+                        Assert.That(controller.UI.CompletionTimeRanking, Is.EquivalentTo(new[] { names[0], names[1] }));
+                        Assert.That(controller.UI.CompletionRanking, Is.EqualTo(new[] { names[0], names[1] }), "The main view keeps the arrival order.");
+                        BoardGameplayPreview.CaptureCurrent("completed-2-times");
+                        Assert.That(controller.UI.ShowTimeRanking(false), Is.True);
+                        Assert.That(session.Records.Top(RankingMode.Multiplayer, GameDifficulty.Easy).Select(entry => entry.playerName), Is.EquivalentTo(new[] { names[0], names[1] }));
+                        Assert.That(session.Saves.Load().Data.playerTimes.All(time => time.recorded), Is.True, "The save knows they were recorded.");
+                        Assert.That(session.TrySaveProgress(out string again), Is.True, again);
+                        Assert.That(session.RecordFinishedTimes(), Is.Zero);
+                        Assert.That(session.Records.Top(RankingMode.Multiplayer, GameDifficulty.Easy).Count, Is.EqualTo(2), "Never recorded twice.");
+                    }
                     BoardGameplayPreview.CaptureCurrent("completed-2");
                     Button("FinishReturnButton").onClick.Invoke();
                 }
@@ -339,6 +378,11 @@ namespace Memora.Tests
                     ClickCard(controller.Challenge, 0);
                     yield return WaitUntil(() => !controller.Challenge.IsResolving, "24-card flip");
                     AssertCardNameReadable(controller.Challenge, 0);
+                    // Reading aid: the revealed card's own text, larger, in the strip ("Pergunta"/"Resposta"); nothing else.
+                    CardData revealed = controller.Challenge.Session.Cards[0].Data;
+                    Assert.That(controller.UI.QuizReadingVisible, Is.True, "The revealed card can be read larger.");
+                    Assert.That(controller.UI.ConnectionInsightTitle, Is.EqualTo(revealed.Role == CardRole.Question ? "Pergunta" : "Resposta"));
+                    Assert.That(controller.UI.ConnectionInsightFullText, Is.EqualTo(QuizCardBank.ForDisplay(revealed.DisplayName)), "Only that card's own text.");
                     BoardGameplayPreview.CaptureCurrent("memory-6-hard");
                     controller.Challenge.CancelPendingSelection();
                     yield return WaitUntil(() => !controller.Challenge.IsResolving, "24-card reset");
@@ -355,6 +399,26 @@ namespace Memora.Tests
                 }
                 yield return WaitForScene("MainMenu");
                 Assert.That(Resources.FindObjectsOfTypeAll<MenuSession>().Count(item => item.gameObject.scene.IsValid()), Is.EqualTo(1));
+                if (count == 2 && Application.isFocused)
+                {
+                    // "Recordes" on the main menu: the local best times, separate by mode and difficulty.
+                    MainMenuView menu = Root().GetComponent<MainMenuView>();
+                    Button("RecordsButton").onClick.Invoke();
+                    Assert.That(menu.RecordsVisible, Is.True);
+                    menu.Records.Select(RankingMode.Solo, GameDifficulty.Medium);
+                    Assert.That(menu.Records.ShownNames, Is.EqualTo(new[] { names[0] }), "The solo match of this run (Médio).");
+                    menu.Records.Select(RankingMode.Multiplayer, GameDifficulty.Easy);
+                    Assert.That(menu.Records.ShownNames, Is.EquivalentTo(new[] { names[0], names[1] }), "The two-player match of this run (Fácil).");
+                    Assert.That(menu.Records.ShownTimes.All(time => System.Text.RegularExpressions.Regex.IsMatch(time, @"^\d{2}min \d{2}s$")), Is.True);
+                    menu.Records.Select(RankingMode.Multiplayer, GameDifficulty.Hard);
+                    Assert.That(menu.Records.EmptyVisible && menu.Records.ShownNames.Count == 0, Is.True, "An empty leaderboard shows a friendly message.");
+                    menu.Records.Select(RankingMode.Multiplayer, GameDifficulty.Easy);
+                    yield return new WaitForSecondsRealtime(.35f);
+                    BoardGameplayPreview.CaptureCurrent("records");
+                    menu.Records.BackButton.onClick.Invoke();
+                    Assert.That(menu.RecordsVisible, Is.False, "\"Voltar\" closes it.");
+                    yield return new WaitForSecondsRealtime(.3f);
+                }
             }
             yield return new ExitPlayMode();
         }

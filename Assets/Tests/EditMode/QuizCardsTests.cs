@@ -196,6 +196,39 @@ namespace Memora.Tests
         }
 
         [Test]
+        public void EveryAssociationHasAShortSubjectForTheSuccessStrip()
+        {
+            foreach (QuizCardBank.Pair pair in Bank().Pairs)
+            {
+                Assert.That(pair.topic, Is.Not.Null.And.Not.Empty, pair.id);
+                Assert.That(pair.topic.Length, Is.LessThanOrEqualTo(28), "A few words: " + pair.id);
+                Assert.That(pair.topic, Does.Not.Contain("·"), "Only characters the title font has.");
+            }
+        }
+
+        [TestCase(10, 5, 2)] [TestCase(18, 6, 3)] [TestCase(24, 8, 3)]
+        public void QuizCardsUseTheRoomOfTheirGridWithoutTouchingTheScreenEdges(int count, int columns, int rows)
+        {
+            var cell = new Vector2(192f, 214f);
+            MemoryGridLayout regular = MemoryGridLayout.Compute(count, cell, 20f, ChallengePanelLayout.MaxGridArea, ChallengePanelLayout.MaxCardScale);
+            MemoryGridLayout quiz = MemoryGridLayout.Compute(count, cell, 20f, ChallengePanelLayout.MaxGridArea, ChallengePanelLayout.QuizMaxCardScale);
+            Assert.That((quiz.Columns, quiz.Rows), Is.EqualTo((columns, rows)), "Same arrangement as before.");
+            Assert.That(quiz.Scale, Is.GreaterThanOrEqualTo(regular.Scale), "Never smaller than before.");
+            if (count == 10) Assert.That(quiz.Scale, Is.EqualTo(ChallengePanelLayout.QuizMaxCardScale).Within(.001f), "Fácil: 140% (was 120%).");
+            Assert.That(quiz.Size.x, Is.LessThanOrEqualTo(ChallengePanelLayout.MaxGridArea.x + .01f));
+            Assert.That(quiz.Size.y, Is.LessThanOrEqualTo(ChallengePanelLayout.MaxGridArea.y + .01f));
+            Assert.That(quiz.ScaledCell.x / quiz.ScaledCell.y, Is.EqualTo(cell.x / cell.y).Within(.001f), "Cards keep their proportions.");
+            ChallengePanelLayout panel = ChallengePanelLayout.ForConnections(quiz.Size);
+            Rect rect = panel.ContentRect;
+            Assert.That(rect.yMax, Is.LessThanOrEqualTo(ChallengePanelLayout.HudBottom - ChallengePanelLayout.HudGap + .01f), "Never under the HUD.");
+            Assert.That(rect.yMin, Is.GreaterThanOrEqualTo(ChallengePanelLayout.ConnectionsBottomLimit - .01f), "Never at the bottom edge.");
+            Assert.That(Mathf.Abs(rect.xMin), Is.LessThanOrEqualTo(ChallengePanelLayout.ContentWidth * .5f));
+            float gridTop = panel.GridCenter.y + quiz.Size.y * .5f, gridBottom = panel.GridCenter.y - quiz.Size.y * .5f;
+            Assert.That(gridTop, Is.LessThanOrEqualTo(panel.Top - ChallengePanelLayout.HeaderHeight + .01f), "Header untouched.");
+            Assert.That(gridBottom, Is.GreaterThanOrEqualTo(-panel.Top + panel.Footer - .01f), "The strip row stays free.");
+        }
+
+        [Test]
         public void SceneDealsQuestionsInTheThirdPhase()
         {
             string guid = AssetDatabase.AssetPathToGUID(BankPath);

@@ -54,7 +54,7 @@ namespace Memora.Gameplay
         /// <summary>Complete face of an empty card (theme), null for the face drawn in code.</summary>
         private Sprite EmptyArt => theme != null ? theme.emptyCardArt : null;
         /// <summary>A face-up empty card showing the "Carta Vazia" art.</summary>
-        public bool ShowsEmptyArt => IsEmpty && displayedFace && EmptyArt != null && artFace != null && artFace.gameObject.activeSelf;
+        public bool ShowsEmptyArt => IsEmpty && displayedFace && EmptyArt != null && emptyWindow != null && emptyWindow.gameObject.activeSelf;
         private const float EntranceSeconds = .34f;
         private float entranceDelay, entranceTime;
         /// <summary>Warm, friendly tint of a mismatch (never red): shown on the rim while the card shakes.</summary>
@@ -78,7 +78,17 @@ namespace Memora.Gameplay
         private Image quizWindow, quizPicture;
         private TMP_Text quizText;
         /// <summary>Question/answer text: bold body font, from a comfortable size down to a still readable minimum.</summary>
-        private const float QuizTextMax = 26f, QuizTextMin = 14f;
+        private const float QuizTextMax = 28f, QuizTextMin = 15f;
+        /// <summary>
+        /// Question/answer face geometry: a thinner frame (5 instead of 7) gives the sheet more room; the found-pair check
+        /// sits in the top-left corner, smaller, away from the card's own "?"/check (top-right of its illustration).
+        /// </summary>
+        private const float QuizRim = 5f, QuizMatchGlow = .26f;
+        private static readonly Vector2 DefaultBadgePosition = new Vector2(66f, 78f), DefaultBadgeSize = new Vector2(46f, 46f);
+        private static readonly Vector2 QuizBadgePosition = new Vector2(-70f, 82f), QuizBadgeSize = new Vector2(34f, 34f);
+        /// <summary>Interior of the "Carta Vazia" art inside its own frame (fractions of the picture, from its top-left).</summary>
+        private static readonly Rect EmptyArtInterior = new Rect(20f / 273f, 21f / 324f, 233f / 273f, 277f / 324f);
+        private Image emptyWindow, emptyPicture;
         /// <summary>The question or answer text currently drawn on the face (empty when hidden).</summary>
         public string QuizFaceText => quizText != null && quizText.gameObject.activeSelf ? quizText.text : string.Empty;
         public bool ShowsQuizFace => quizWindow != null && quizWindow.gameObject.activeSelf;
@@ -316,7 +326,9 @@ namespace Memora.Gameplay
             if (wasMatched)
             {
                 Color glowColor = glow.color;
-                glowColor.a = Mathf.MoveTowards(glowColor.a, .55f + .1f * Mathf.Sin(Time.unscaledTime * 2.4f), dt * 2f);
+                // Question/answer cards: a light, steady glow (their thin green frame already tells it), no smoky halo.
+                float glowTarget = Quiz ? QuizMatchGlow : .55f + .1f * Mathf.Sin(Time.unscaledTime * 2.4f);
+                glowColor.a = Mathf.MoveTowards(glowColor.a, glowTarget, dt * 2f);
                 glow.color = glowColor;
             }
             else if (specialCelebrated)
@@ -380,7 +392,16 @@ namespace Memora.Gameplay
             namePill.transform.SetSiblingIndex(caption.transform.GetSiblingIndex());
             BuildNameLabel();
             BuildQuizFace(rounded);
-            badge = Child("MatchBadge", visual, ProceduralSprites.Check, new Vector2(66f, 78f), new Vector2(46f, 46f), false);
+            // "Carta Vazia": the interior of the approved art in the card's own sheet shape, so the empty card has exactly
+            // the frame and the outer size of every other card (its picture keeps its proportions; only its own frame,
+            // outside the sheet, is not shown).
+            emptyWindow = Child("EmptyWindow", visual, rounded, Vector2.zero, inner.rectTransform.sizeDelta, true);
+            emptyWindow.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            emptyWindow.transform.SetSiblingIndex(inner.transform.GetSiblingIndex() + 1);
+            emptyPicture = Child("EmptyArt", emptyWindow.rectTransform, null, Vector2.zero, inner.rectTransform.sizeDelta, false);
+            emptyPicture.preserveAspect = false;
+            emptyWindow.gameObject.SetActive(false);
+            badge = Child("MatchBadge", visual, ProceduralSprites.Check, DefaultBadgePosition, DefaultBadgeSize, false);
             badge.transform.SetAsLastSibling();
             symbol.preserveAspect = true;
         }
@@ -421,14 +442,15 @@ namespace Memora.Gameplay
 
         /// <summary>
         /// Lays out a question or answer: the longer the text, the smaller the illustration window, so the text keeps a
-        /// comfortable size (a short answer gets a big picture, a long question a smaller one). Inner sheet: y -96..96.
+        /// comfortable size (a short answer gets a big picture, a long question a smaller one). The frame is 5 wide here,
+        /// so the sheet spans y -98..98 and x -87..87; 5 units of air keep the picture and the letters off the frame.
         /// </summary>
         private void LayoutQuizFace(CardData data)
         {
             string text = QuizCardBank.ForDisplay(data.DisplayName);
             int length = data.DisplayName.Length;
-            float windowHeight = length <= 20 ? 98f : length <= 48 ? 80f : length <= 64 ? 66f : 56f;
-            const float top = 88f, bottom = -88f, maxWidth = 154f, gap = 6f;
+            float windowHeight = length <= 20 ? 104f : length <= 48 ? 86f : length <= 64 ? 72f : 62f;
+            const float top = 93f, bottom = -93f, maxWidth = 162f, gap = 5f, textWidth = 164f;
             Sprite picture = data.Image;
             Vector2 size = new Vector2(maxWidth, windowHeight);
             if (picture != null)
@@ -444,10 +466,31 @@ namespace Memora.Gameplay
             float textTop = top - size.y - gap;
             var rect = quizText.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
-            rect.sizeDelta = new Vector2(160f, textTop - bottom);
+            rect.sizeDelta = new Vector2(textWidth, textTop - bottom);
             rect.anchoredPosition = new Vector2(0f, (textTop + bottom) * .5f);
             if (bodyFont != null && quizText.font != bodyFont) { quizText.font = bodyFont; quizText.fontSharedMaterial = bodyFont.material; }
             quizText.text = text;
+        }
+
+        /// <summary>
+        /// "Carta Vazia": the art is scaled so that its interior (inside its own frame) covers the card's sheet, keeping
+        /// its proportions, and centred on that interior; the sheet-shaped mask leaves the art's own frame out, so the
+        /// empty card shows the same frame and outer size as every other card.
+        /// </summary>
+        private void LayoutEmptyArt()
+        {
+            Sprite art = EmptyArt;
+            Vector2 sheet = inner.rectTransform.sizeDelta;
+            emptyWindow.rectTransform.sizeDelta = sheet;
+            emptyWindow.rectTransform.anchoredPosition = Vector2.zero;
+            emptyPicture.sprite = art;
+            float width = art.rect.width, height = art.rect.height;
+            float scale = Mathf.Max(sheet.x / (width * EmptyArtInterior.width), sheet.y / (height * EmptyArtInterior.height));
+            emptyPicture.rectTransform.sizeDelta = new Vector2(width * scale, height * scale);
+            // Offset of the interior's centre from the picture's centre (picture coordinates go down, UI goes up).
+            float dx = (EmptyArtInterior.x + EmptyArtInterior.width * .5f - .5f) * width * scale;
+            float dy = (EmptyArtInterior.y + EmptyArtInterior.height * .5f - .5f) * height * scale;
+            emptyPicture.rectTransform.anchoredPosition = new Vector2(-dx, dy);
         }
 
         /// <summary>
@@ -556,18 +599,26 @@ namespace Memora.Gameplay
             // Full-art face: the picture already holds the frame, the illustration and the name, so the card's own
             // sheet, symbol and name pill stay hidden (the name is never drawn twice).
             bool fullArt = face && FullArt;
-            // Empty card with the "Carta Vazia" art: the picture is the whole face too (text included), shown in the
-            // same full-art layer; the drawn cloud, disc and "Nada aqui" caption stay hidden.
+            // Empty card with the "Carta Vazia" art: the art's interior (text included) fills the card's own sheet, inside
+            // the same frame as every other card; the drawn cloud, disc and "Nada aqui" caption stay hidden.
             bool emptyArt = emptyFace && EmptyArt != null;
             // "Perguntas e Respostas": illustration window + question/answer text over the educational frame.
             bool quizFace = face && Quiz;
             quizWindow.gameObject.SetActive(quizFace);
             quizText.gameObject.SetActive(quizFace);
+            // The question/answer sheet uses a thinner frame (more room inside); every other face keeps its 7-unit frame.
+            float rim = quizFace ? QuizRim : 7f;
+            inner.rectTransform.sizeDelta = visual.sizeDelta - new Vector2(2f * rim, 2f * rim);
             if (quizFace) LayoutQuizFace(model.Data);
-            artFace.gameObject.SetActive(fullArt || emptyArt);
+            emptyWindow.gameObject.SetActive(emptyArt);
+            if (emptyArt) LayoutEmptyArt();
+            // Found-pair check: top-right as always, except on question/answer cards, whose own "?" or check already sits
+            // there (top-right of the illustration): theirs goes to the top-left corner, smaller, never over another icon.
+            badge.rectTransform.anchoredPosition = Quiz ? QuizBadgePosition : DefaultBadgePosition;
+            badge.rectTransform.sizeDelta = Quiz ? QuizBadgeSize : DefaultBadgeSize;
+            artFace.gameObject.SetActive(fullArt);
             if (fullArt) artFace.sprite = model.Data.Image;
-            else if (emptyArt) artFace.sprite = EmptyArt;
-            inner.gameObject.SetActive(!fullArt && !emptyArt);
+            inner.gameObject.SetActive(!fullArt);
             symbol.gameObject.SetActive(face && !IsExtra && !fullArt && !quizFace);
             if (!IsExtra) symbol.sprite = model.Data.Image;
             // Illustration on top, ending 9 units above the name pill (pill spans y -93..-51; sheet top is 96).
@@ -600,8 +651,9 @@ namespace Memora.Gameplay
             }
             else if (emptyArt)
             {
-                // "Carta Vazia" art: the card's own body stays invisible behind the picture.
-                surface.color = new Color(1f, 1f, 1f, 0f);
+                // "Carta Vazia": the game's blue frame around the art's interior, like the educational cards.
+                surface.color = EducationalRim;
+                inner.color = EducationalFace;
             }
             else if (emptyFace)
             {
@@ -624,9 +676,10 @@ namespace Memora.Gameplay
             }
             else if (quizFace)
             {
-                // Question/answer face: the educational blue frame and cream sheet; green once the pair is found.
+                // Question/answer face: the educational blue frame and cream sheet. Found: the thin frame turns green and
+                // the sheet only takes a hint of it, so the picture and the text stay exactly as readable.
                 surface.color = IsMatched ? success : EducationalRim;
-                inner.color = IsMatched ? Color.Lerp(EducationalFace, success, .14f) : EducationalFace;
+                inner.color = IsMatched ? Color.Lerp(EducationalFace, success, .05f) : EducationalFace;
             }
             else if (face && illustrated)
             {

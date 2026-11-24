@@ -18,6 +18,7 @@ namespace Memora.Controllers
             view.NewGameRequested += NewGame;
             view.ContinueRequested += Continue;
             view.ExitRequested += Exit;
+            view.RecordsRequested += ShowRecords;
             view.Confirmed += Confirm;
             view.Cancelled += Cancel;
             if (session != null && session.Saves != null) session.Saves.SaveChanged += Refresh;
@@ -27,6 +28,7 @@ namespace Memora.Controllers
             view.NewGameRequested -= NewGame;
             view.ContinueRequested -= Continue;
             view.ExitRequested -= Exit;
+            view.RecordsRequested -= ShowRecords;
             view.Confirmed -= Confirm;
             view.Cancelled -= Cancel;
             if (session != null && session.Saves != null) session.Saves.SaveChanged -= Refresh;
@@ -73,6 +75,18 @@ namespace Memora.Controllers
             if (session == null || pending != Confirmation.None) return;
             if (session.TryContinue(out string error)) view.SetBusy(true);
             else { Refresh(); ShowError(error); }
+        }
+
+        /// <summary>
+        /// "Recordes": the local best times. Opens on the leaderboard viewed last in this session (Solo and the
+        /// default difficulty the first time).
+        /// </summary>
+        private void ShowRecords()
+        {
+            if (session == null || session.Records == null || session.Loader.IsLoading || pending != Confirmation.None || view.RecordsVisible) return;
+            RankingUI records = view.Records;
+            view.ShowRecords(session.Records, records != null ? records.Mode : Memora.Models.RankingMode.Solo,
+                records != null ? records.Difficulty : Memora.Gameplay.ChallengePhases.DefaultDifficulty);
         }
 
         private void Exit()

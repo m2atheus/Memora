@@ -20,6 +20,12 @@ namespace Memora.Gameplay
         public const float SideMargin = 40f, HeaderHeight = 136f, FooterHeight = 74f;
         /// <summary>Cards may grow up to 120% of their authored 192x214 size when the grid has room.</summary>
         public const float MaxCardScale = 1.2f;
+        /// <summary>
+        /// "Perguntas e Respostas": cards carrying a question or an answer may grow up to 140% when the grid has room
+        /// (the 5 x 2 grid of "Fácil" fills the grid area), so their text reads larger. Same proportions, same spacing;
+        /// the 3-row grids are limited by the height anyway and keep their size.
+        /// </summary>
+        public const float QuizMaxCardScale = 1.4f;
         /// <summary>Preferred resting position of a short panel (slightly below centre, under the HUD).</summary>
         public const float RestingY = -32f;
         public static readonly Vector2 MinSize = new Vector2(1320f, 700f);

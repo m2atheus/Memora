@@ -18,9 +18,12 @@ namespace Memora.Gameplay
     ///     ├ TrophyDecoration ─ light rays, clouds, laurels, trophy
     ///     ├ Header ─ gold rim, blue ribbon (gradient + gloss), CompletionTitle (TMP), sparkles beside the title
     ///     ├ WinnerMessage ─ light-blue pill with celebration strokes, CompletionMessage (TMP, dynamic)
-    ///     ├ RankingSection ─ gold-edged box, "Classificação final" pill
-    ///     │ ├ WinnerCard ─ gold card: avatar halo (player colour), character, medal, name, placement caption
+    ///     ├ RankingSection ─ gold-edged box; tabs on its top edge: "Classificação final" and, when the match has
+    ///     │   times, "Ranking de tempo" (see GameplayUI.EndGameTimes.cs)
+    ///     │ ├ WinnerCard ─ gold card: avatar halo (player colour), character, medal, name, placement caption, the
+    ///     │ │   "Tempo de conclusão" capsule (stopwatch) and, when earned, the "Novo recorde!" badge
     ///     │ └ OtherPlayers ─ one row per other participant: medal or "desistiu" badge, character, name, status pill
+    ///     │     (their own time with a stopwatch, gold for the best time; "Desistiu")
     ///     └ ActionButtons ─ FinishReturnButton "Voltar ao menu" (light blue, house), PlayAgainButton "Jogar
     ///       novamente" (green, play)
     ///
@@ -98,7 +101,7 @@ namespace Memora.Gameplay
         {
             public RectTransform root;
             public CanvasGroup group;
-            public Image badge, portrait, divider, statusPill;
+            public Image badge, portrait, divider, statusPill, statusIcon;
             public TMP_Text badgeLabel, name, status;
             public Vector2 rest;
         }
@@ -222,21 +225,20 @@ namespace Memora.Gameplay
             Layer("Edge", boxRect, CelebrationSprites.Rounded, new Color32(240, 208, 120, 255), 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(36f));
             Layer("Fill", boxRect, CelebrationSprites.Rounded, new Color32(255, 247, 222, 255), 3f, Vector2.zero, CelebrationSprites.CornerMultiplier(33f));
 
-            // "Classificação final": a gold pill on the box's top edge, with a thin gold line on each side.
-            labelRect = NewRect("RankingTitle", endPanel, Vector2.zero, new Vector2(390f, 60f));
+            // "Classificação final" (and "Ranking de tempo" when the match has times): gold pills on the box's top edge,
+            // with a thin gold line on each side. The selected tab is gold, the other one cream.
+            labelRect = NewRect("RankingTitle", endPanel, Vector2.zero, new Vector2(BoxWidth, 60f));
             for (int side = -1; side <= 1; side += 2)
             {
                 Image rule = Panel(side < 0 ? "LineLeft" : "LineRight", labelRect, new Vector2(side * 300f, 0f), new Vector2(160f, 4f), new Color32(233, 185, 73, 255));
                 rule.sprite = null; rule.type = Image.Type.Simple;
             }
-            Layer("Rim", labelRect, CelebrationSprites.Rounded, new Color32(226, 166, 40, 255), 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(30f));
-            Layer("Fill", labelRect, CelebrationSprites.RoundedGradient, new Color32(255, 232, 128, 255), 3f, Vector2.zero, CelebrationSprites.CornerMultiplier(27f));
-            Layer("Gloss", labelRect, CelebrationSprites.RoundedGloss, Color.white, 3f, Vector2.zero, CelebrationSprites.CornerMultiplier(27f));
-            sectionLabel = Label("Label", labelRect, new Vector2(0f, 2f), new Vector2(350f, 48f), 32f, titleFont, EndNavy, TextAlignmentOptions.Center);
-            sectionLabel.text = "Classificação final";
-            sectionLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            tabFinal = BuildTab("TabFinal", "Classificação final", EndView.Final, out sectionLabel);
+            tabTime = BuildTab("TabTime", "Ranking de tempo", EndView.Times, out tabTimeLabel);
+            tabTime.gameObject.SetActive(false);
 
             BuildWinnerCard();
+            BuildTimePieces();
             for (int i = 0; i < 5; i++) endRows.Add(BuildEndRow(i));
         }
 
@@ -316,6 +318,8 @@ namespace Memora.Gameplay
             row.statusPill.sprite = CelebrationSprites.Rounded;
             row.statusPill.type = Image.Type.Sliced;
             row.statusPill.pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(21f);
+            row.statusIcon = Picture("Icon", row.statusPill.rectTransform, CelebrationSprites.Stopwatch, Vector2.zero, new Vector2(24f, 24f));
+            row.statusIcon.gameObject.SetActive(false);
             row.status = Label("Text", row.statusPill.rectTransform, new Vector2(0f, 1f), new Vector2(136f, 34f), 23f, bodyFont, new Color32(100, 116, 140, 255), TextAlignmentOptions.Center);
             row.status.richText = true;
             row.status.textWrappingMode = TextWrappingModes.NoWrap;
@@ -403,11 +407,17 @@ namespace Memora.Gameplay
 
         public void ShowCompletion(IReadOnlyList<PlayerData> ranking) => ShowCompletion(ranking, null, null);
 
+        public void ShowCompletion(IReadOnlyList<PlayerData> ranking, IReadOnlyList<PlayerData> withdrawn, PlayerData lastStanding)
+            => ShowCompletion(ranking, withdrawn, lastStanding, null);
+
         /// <summary>
         /// Fills the screen with the real result: placed players in arrival order (the last one standing included),
         /// then the players who withdrew ("Desistiu", never a placement). The message follows how the match ended.
+        /// <paramref name="times"/> (by player id): each participant's time; without it (older saves) the screen shows
+        /// the placements only, as before.
         /// </summary>
-        public void ShowCompletion(IReadOnlyList<PlayerData> ranking, IReadOnlyList<PlayerData> withdrawn, PlayerData lastStanding)
+        public void ShowCompletion(IReadOnlyList<PlayerData> ranking, IReadOnlyList<PlayerData> withdrawn, PlayerData lastStanding,
+            IReadOnlyDictionary<string, EndTime> times)
         {
             HideChallenge();
             ShowPaused(false);
@@ -429,47 +439,15 @@ namespace Memora.Gameplay
             if (completionMessage != null) completionMessage.text = outcome.Message;
             if (endPanel == null || cardRect == null) { ShowLegacyCompletion(entries, ranking.Count); return; }
 
-            // Winner card (or, in a solo match that was given up, the player with the "desistiu" badge).
-            PlayerData hero = entries[0];
-            cardName.text = hero.DisplayName;
-            cardCaption.text = outcome.WinnerCaption;
-            cardPortrait.sprite = catalog.GetSprite(hero.CharacterId);
-            cardPortrait.enabled = cardPortrait.sprite != null;
-            cardPortrait.color = nobodyPlaced ? new Color(1f, 1f, 1f, .65f) : Color.white;
-            cardAvatarRing.color = hero.Color;
-            cardMedal.sprite = nobodyPlaced ? CelebrationSprites.WithdrawnBadge : CelebrationSprites.Medal(1);
-            cardMedalLabel.text = nobodyPlaced || solo ? string.Empty : Ordinal(1);
-            cardMedalIcon.gameObject.SetActive(solo && !nobodyPlaced);
-            cardAvatarGlow.gameObject.SetActive(!nobodyPlaced);
-            cardSparkle.gameObject.SetActive(!nobodyPlaced);
-
-            for (int i = 0; i < endRows.Count; i++)
-            {
-                EndRow row = endRows[i];
-                int index = i + 1;
-                bool used = index < entries.Count;
-                row.root.gameObject.SetActive(used);
-                if (!used) continue;
-                PlayerData player = entries[index];
-                bool placed = index < ranking.Count;
-                int placement = placed ? index + 1 : 0;
-                row.name.text = player.DisplayName;
-                row.name.color = placed ? EndNavy : new Color32(84, 100, 128, 255);
-                row.portrait.sprite = catalog.GetSprite(player.CharacterId);
-                row.portrait.enabled = row.portrait.sprite != null;
-                row.portrait.color = placed ? Color.white : new Color(1f, 1f, 1f, .75f);
-                row.badge.sprite = placed ? CelebrationSprites.Medal(placement) : CelebrationSprites.WithdrawnBadge;
-                row.badgeLabel.text = placed ? Ordinal(placement) : string.Empty;
-                Outline(row.badgeLabel, placement == 1 ? new Color32(150, 88, 6, 255) : new Color32(40, 52, 76, 255), .26f);
-                row.status.text = placed ? PlacementText(placement) : "Desistiu";
-                row.status.color = placed ? EndNavy : new Color32(100, 116, 140, 255);
-                row.statusPill.color = placed ? new Color32(214, 230, 252, 255) : new Color32(215, 223, 234, 255);
-            }
+            // Winner card (or, in a solo match that was given up, the player with the "desistiu" badge) and the rows of
+            // the main view ("Classificação final"); "Ranking de tempo" is filled from the same data when chosen.
+            PrepareEndViews(entries, ranking.Count, outcome, solo, nobodyPlaced, times);
             LayoutEnd(entries.Count, solo);
             if (completionModal != null) completionModal.Show();
             else completionOverlay.SetActive(true);
             if (endMotion != null) StopCoroutine(endMotion);
             if (isActiveAndEnabled) endMotion = StartCoroutine(AnimateEnd());
+            else endIntroDone = true;
         }
 
         /// <summary>The sentence under the title for a result (placed players first, then who withdrew).</summary>
@@ -560,6 +538,7 @@ namespace Memora.Gameplay
             boxRect.anchoredPosition = new Vector2(0f, top - (boxTop + boxBottom) * .5f);
             labelRect.anchoredPosition = new Vector2(0f, top - boxTop);
             labelRect.gameObject.SetActive(!solo);
+            LayoutTabs();
             float boxCenter = top - (boxTop + boxBottom) * .5f;
 
             // Winner card (positions relative to the box centre).
@@ -578,9 +557,9 @@ namespace Memora.Gameplay
             SetChild(cardRect, "LaurelLeft", new Vector2(-CardWidth * .5f + 34f, -4f), new Vector2(50f, 75f) * scale);
             SetChild(cardRect, "LaurelRight", new Vector2(CardWidth * .5f - 34f, -4f), new Vector2(50f, 75f) * scale);
             float textX = avatarX + 136f + 235f;
-            cardName.rectTransform.anchoredPosition = new Vector2(textX, 22f * scale);
-            cardCaption.rectTransform.anchoredPosition = new Vector2(textX, -34f * scale);
             cardName.fontSize = cardName.fontSizeMax = compact ? 46f : 52f;
+            // Name, caption and (with times) the "Tempo de conclusão" capsule below them.
+            LayoutCardTexts(textX, scale);
             cardMedalLabel.fontSize = cardMedalLabel.fontSizeMax = 28f * scale;
 
             // Other participants.
@@ -606,6 +585,7 @@ namespace Memora.Gameplay
                 rect.anchoredPosition = new Vector2((button == finishExitButton ? -1f : 1f) * (ButtonWidth + ButtonGap) * .5f, 0f);
             }
             PlaceTitleSparkles();
+            LayoutRecordBadge();
             if (completionModal != null) completionModal.SetBasePosition(new Vector2(0f, -TrophyOverhang * .5f));
         }
 
@@ -625,13 +605,16 @@ namespace Memora.Gameplay
             float dividerX = avatarX + (narrow ? 30f : 40f);
             row.divider.rectTransform.anchoredPosition = new Vector2(dividerX, 0f);
             row.divider.rectTransform.sizeDelta = new Vector2(3f, height - 30f);
-            float pillWidth = narrow ? 108f : 150f, pillHeight = narrow ? 36f : 42f;
+            // Wider when it carries a time ("12min 35s" with its stopwatch); "Desistiu" and placements keep the old size.
+            bool timed = row.statusIcon.gameObject.activeSelf;
+            float pillWidth = timed ? (narrow ? 138f : 200f) : narrow ? 108f : 150f, pillHeight = narrow ? 36f : 42f;
             float pillX = width * .5f - (narrow ? 14f : 24f) - pillWidth * .5f;
             row.statusPill.rectTransform.anchoredPosition = new Vector2(pillX, 0f);
             row.statusPill.rectTransform.sizeDelta = new Vector2(pillWidth, pillHeight);
             row.statusPill.pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(pillHeight * .5f);
             row.status.rectTransform.sizeDelta = new Vector2(pillWidth - 12f, pillHeight - 8f);
             row.status.fontSize = row.status.fontSizeMax = narrow ? 19f : 23f;
+            LayoutStatus(row, pillWidth, pillHeight, narrow);
             float nameLeft = dividerX + 18f, nameRight = pillX - pillWidth * .5f - 14f;
             row.name.rectTransform.anchoredPosition = new Vector2((nameLeft + nameRight) * .5f, 1f);
             row.name.rectTransform.sizeDelta = new Vector2(nameRight - nameLeft, height - 16f);
@@ -670,6 +653,7 @@ namespace Memora.Gameplay
             foreach (EndRow row in endRows) if (row.root.gameObject.activeSelf) { row.group.alpha = 0f; rows.Add(row); }
             Vector2 trophyRest = trophyGroup.anchoredPosition;
             trophyCanvas.alpha = 0f; headerGroup.alpha = 0f; messageGroup.alpha = 0f; boxGroup.alpha = 0f; cardGroup.alpha = 0f; buttonsGroup.alpha = 0f;
+            if (NewRecordVisible) recordBadge.localScale = Vector3.zero;
             yield return new WaitForSecondsRealtime(.1f);
 
             StartCoroutine(UIMotion.Tween(.3f, t =>
@@ -703,12 +687,16 @@ namespace Memora.Gameplay
                 }));
                 yield return new WaitForSecondsRealtime(.09f);
             }
+            // "Novo recorde!" pops in with a few stars once its card or row is in place.
+            if (NewRecordVisible) StartCoroutine(RevealRecord());
             Vector2 buttonsRest = buttonsRect.anchoredPosition;
             yield return UIMotion.Tween(.3f, t =>
             {
                 buttonsGroup.alpha = UIMotion.EaseOutCubic(t);
                 buttonsRect.anchoredPosition = buttonsRest + Vector2.down * (1f - UIMotion.EaseOutCubic(t)) * 16f;
             });
+            // From here the tabs switch between "Classificação final" and "Ranking de tempo".
+            endIntroDone = true;
 
             float sweep = 0f;
             for (float time = 0f; CompletionVisible; time += Time.unscaledDeltaTime)
@@ -722,6 +710,7 @@ namespace Memora.Gameplay
                 }
                 cardAvatarGlow.color = new Color(1f, .93f, .55f, .42f + .16f * Mathf.Sin(time * 2.4f));
                 cardSparkle.rectTransform.localScale = Vector3.one * (1f + .15f * Mathf.Sin(time * 3.4f));
+                PulseRecord(time);
                 // A shine crosses the winner card every four seconds.
                 sweep += Time.unscaledDeltaTime;
                 float phase = Mathf.Repeat(sweep, 4f) / 1.1f;

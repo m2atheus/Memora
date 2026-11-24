@@ -69,6 +69,16 @@ namespace Memora.Models
         /// oldest first), so a pair never comes back to the same player. Absent in older files: empty histories.
         /// </summary>
         public List<SavedConnectionHistory> connectionHistory = new List<SavedConnectionHistory>();
+        /// <summary>
+        /// Id of the match (unique per new match, kept by every save of it): with the player id it forms each result's
+        /// unique id in the records. Absent in older files: such a match never produces an official record.
+        /// </summary>
+        public string matchId;
+        /// <summary>
+        /// Each player's individual play time (accumulated seconds, frozen state, completion, recorded flag). Absent in
+        /// older files: their players continue from zero and are never eligible for the records.
+        /// </summary>
+        public List<SavedPlayerTime> playerTimes = new List<SavedPlayerTime>();
 
         /// <summary>Out of the race: on the arrival, withdrawn, or classified as the last standing.</summary>
         public bool IsOutOfRace(SavedPlayerData player)
@@ -217,6 +227,28 @@ namespace Memora.Models
         /// <summary>Id of the player (see <see cref="SavedPlayerData.id"/>) who owns this history.</summary>
         public string player;
         public List<string> pairs = new List<string>();
+    }
+
+    /// <summary>One player's individual play time (see Memora.Gameplay.PlayerTimeTracker).</summary>
+    [Serializable]
+    public sealed class SavedPlayerTime
+    {
+        /// <summary>Id of the player (see <see cref="SavedPlayerData.id"/>).</summary>
+        public string player;
+        /// <summary>Accumulated seconds of active play, full precision.</summary>
+        public double seconds;
+        /// <summary>Tracked since the first turn of the match (only such times may become records).</summary>
+        public bool trackedFromStart;
+        /// <summary>Reached the arrival: <see cref="seconds"/> is the final completion time.</summary>
+        public bool completed;
+        /// <summary>Frozen (completed, withdrew, or classified without arriving).</summary>
+        public bool stopped;
+        /// <summary>Already written to the records (never written again).</summary>
+        public bool recorded;
+        /// <summary>It became the best time of its category when recorded.</summary>
+        public bool newRecord;
+        /// <summary>Unique result id in the records ("matchId:playerId"), set on completion.</summary>
+        public string resultId;
     }
 
     /// <summary>
