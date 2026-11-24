@@ -11,8 +11,10 @@ namespace Memora.Gameplay
 {
     /// <summary>
     /// Times on the "Fim de partida!" screen (no pressure during the match: time is only shown here).
-    ///   • Winner card: a discreet cream capsule with a gold edge, a stopwatch and "Tempo de conclusão: 12min 35s"
-    ///     ("Tempo jogado: 08min 42s" for a victory by withdrawal, never a completion time).
+    ///   • Winner card: name, caption, then a cream capsule with a thin golden rim, the navy-outlined stopwatch and
+    ///     "Tempo de conclusão:" followed by the larger, heavier value ("Tempo jogado:" for a victory by withdrawal,
+    ///     never a completion time), then "Novo recorde!" on its own line. The card grows to fit them (see
+    ///     CardHeightFor); every piece is measured, so no text is cut or ends in an ellipsis.
     ///   • Rows: each finisher's own time in their status pill; "Desistiu" for who withdrew. The fastest finisher
     ///     (with two or more) gets a gold pill with a star: "Melhor tempo".
     ///   • Two tabs on the box's top edge: "Classificação final" (placements by arrival order, the main view) and
@@ -38,18 +40,19 @@ namespace Memora.Gameplay
 
         private enum EndView { Final, Times }
 
-        private static readonly Color TimeCapsuleEdge = new Color32(214, 150, 30, 255);
-        private static readonly Color TimeCapsuleFill = new Color32(255, 248, 228, 255);
+        // Time capsule: the "Recordes" button's finish (cream body, thin golden rim, soft gloss), navy lettering.
+        private static readonly Color TimeCapsuleEdge = new Color32(229, 155, 0, 255);
+        private static readonly Color TimeCapsuleFill = new Color32(255, 250, 234, 255);
+        private static readonly Color TimeInk = new Color32(16, 43, 96, 255);
         private static readonly Color PillBlue = new Color32(214, 230, 252, 255);
         private static readonly Color PillGrey = new Color32(215, 223, 234, 255);
         private static readonly Color PillGold = new Color32(255, 228, 128, 255);
         private static readonly Color TimeMutedInk = new Color32(100, 116, 140, 255);
-        private const float CapsuleHeight = 40f;
 
         private RectTransform timeCapsule, recordBadge, tabFinal, tabTime;
-        private Image capsuleIcon, capsuleStar, recordGlow;
-        private TMP_Text capsuleLabel, tabTimeLabel, recordLabel;
-        private readonly List<Image> recordStars = new List<Image>();
+        private Image capsuleIcon, capsuleStar, recordTrophy;
+        private TMP_Text capsuleTitle, capsuleValue, tabTimeLabel, recordLabel;
+        private CanvasGroup recordGroup;
         private EndView endView;
         private bool endIntroDone;
         private readonly List<PlayerData> endEntries = new List<PlayerData>();
@@ -63,7 +66,7 @@ namespace Memora.Gameplay
         private Coroutine viewMotion;
 
         /// <summary>Text of the winner card's time capsule (empty when hidden).</summary>
-        public string CompletionTimeText => timeCapsule != null && timeCapsule.gameObject.activeSelf ? capsuleLabel.text : string.Empty;
+        public string CompletionTimeText => timeCapsule != null && timeCapsule.gameObject.activeSelf ? capsuleTitle.text + " " + capsuleValue.text : string.Empty;
         /// <summary>Names in the "Ranking de tempo" order (finishers by time, then who did not finish).</summary>
         public IReadOnlyList<string> CompletionTimeRanking => shownTimeRanking;
         /// <summary>Status pill of each row in the view shown (times, "Desistiu"...), first row first.</summary>
@@ -81,43 +84,49 @@ namespace Memora.Gameplay
         // Build
         // =====================================================================================================
 
-        /// <summary>The time capsule on the winner card and the "Novo recorde!" badge (both hidden until used).</summary>
+        /// <summary>
+        /// The time capsule on the winner card and the "Novo recorde!" badge, both hidden until used. Every text is a
+        /// TMP label on a clean material of its own (regular weight, no blur, no shadow, no ellipsis: the layout
+        /// measures each text and sizes the piece to it).
+        /// </summary>
         private void BuildTimePieces()
         {
-            timeCapsule = NewRect("TimeCapsule", cardRect, Vector2.zero, new Vector2(360f, CapsuleHeight));
-            Layer("Edge", timeCapsule, CelebrationSprites.Rounded, TimeCapsuleEdge, 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(CapsuleHeight * .5f));
-            Layer("Fill", timeCapsule, CelebrationSprites.Rounded, TimeCapsuleFill, 2.5f, Vector2.zero, CelebrationSprites.CornerMultiplier(CapsuleHeight * .5f - 2.5f));
-            capsuleIcon = Picture("Stopwatch", timeCapsule, CelebrationSprites.Stopwatch, Vector2.zero, new Vector2(26f, 26f));
-            capsuleIcon.color = EndNavy;
-            capsuleLabel = Label("Text", timeCapsule, Vector2.zero, new Vector2(300f, CapsuleHeight - 6f), 22f, bodyFont, EndNavy, TextAlignmentOptions.MidlineLeft);
-            capsuleLabel.richText = true;
-            capsuleLabel.textWrappingMode = TextWrappingModes.NoWrap;
-            capsuleLabel.fontSizeMin = 16f;
+            // [stopwatch] Tempo de conclusão: 08min 42s — title and value are separate labels (the value is larger and heavier).
+            timeCapsule = NewRect("TimeCapsule", cardRect, Vector2.zero, new Vector2(400f, 50f));
+            Layer("Shadow", timeCapsule, CelebrationSprites.SoftShadow, new Color(.62f, .4f, .05f, .16f), -8f, new Vector2(0f, -3f), 1f);
+            Layer("Edge", timeCapsule, CelebrationSprites.Rounded, TimeCapsuleEdge, 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(25f));
+            Layer("Fill", timeCapsule, CelebrationSprites.Rounded, TimeCapsuleFill, 2.5f, Vector2.zero, CelebrationSprites.CornerMultiplier(22.5f));
+            Image gloss = Layer("Gloss", timeCapsule, CelebrationSprites.RoundedGloss, Color.white, 2.5f, Vector2.zero, CelebrationSprites.CornerMultiplier(22.5f));
+            gloss.color = new Color(1f, 1f, 1f, .5f);
+            capsuleIcon = Picture("Stopwatch", timeCapsule, CelebrationSprites.StopwatchNavy, Vector2.zero, new Vector2(38f, 38f));
+            capsuleTitle = TimeLabel("Title", timeCapsule, 22f, 0f);
+            capsuleValue = TimeLabel("Value", timeCapsule, 30f, .15f);
             capsuleStar = Picture("BestStar", timeCapsule, CelebrationSprites.Sparkle, Vector2.zero, new Vector2(26f, 26f));
             timeCapsule.gameObject.SetActive(false);
 
-            // "Novo recorde!": gold gradient pill with a darker rim, gloss, a trophy and the TMP text; a soft glow behind.
-            recordBadge = NewRect("NewRecord", cardRect, Vector2.zero, new Vector2(196f, 46f));
-            recordGlow = Picture("Glow", recordBadge, ProceduralSprites.Glow, Vector2.zero, new Vector2(300f, 120f));
-            recordGlow.preserveAspect = false;
-            recordGlow.color = new Color(1f, .86f, .35f, .5f);
-            Layer("Rim", recordBadge, CelebrationSprites.Rounded, new Color32(214, 140, 18, 255), 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(23f));
-            Layer("Fill", recordBadge, CelebrationSprites.RoundedGradient, new Color32(255, 222, 92, 255), 3f, Vector2.zero, CelebrationSprites.CornerMultiplier(20f));
-            Image gloss = Layer("Gloss", recordBadge, CelebrationSprites.RoundedGloss, Color.white, 3f, Vector2.zero, CelebrationSprites.CornerMultiplier(20f));
-            gloss.color = new Color(1f, 1f, 1f, .8f);
-            Picture("Trophy", recordBadge, CelebrationSprites.Trophy, new Vector2(-72f, 2f), new Vector2(40f, 40f));
-            recordLabel = Label("Text", recordBadge, new Vector2(16f, 2f), new Vector2(138f, 36f), 24f, titleFont, EndNavy, TextAlignmentOptions.Center);
+            // "Novo recorde!": a gold pill (rim, gradient, gloss), a small trophy and the TMP text, upright.
+            recordBadge = NewRect("NewRecord", cardRect, Vector2.zero, new Vector2(220f, 38f));
+            recordGroup = recordBadge.gameObject.AddComponent<CanvasGroup>();
+            recordGroup.blocksRaycasts = false;
+            Layer("Rim", recordBadge, CelebrationSprites.Rounded, new Color32(214, 140, 18, 255), 0f, Vector2.zero, CelebrationSprites.CornerMultiplier(19f));
+            Layer("Fill", recordBadge, CelebrationSprites.RoundedGradient, new Color32(255, 222, 92, 255), 2.5f, Vector2.zero, CelebrationSprites.CornerMultiplier(16.5f));
+            Image recordGloss = Layer("Gloss", recordBadge, CelebrationSprites.RoundedGloss, Color.white, 2.5f, Vector2.zero, CelebrationSprites.CornerMultiplier(16.5f));
+            recordGloss.color = new Color(1f, 1f, 1f, .7f);
+            recordTrophy = Picture("Trophy", recordBadge, CelebrationSprites.Trophy, Vector2.zero, new Vector2(30f, 30f));
+            recordLabel = TimeLabel("Text", recordBadge, 22f, .12f);
             recordLabel.text = "Novo recorde!";
-            recordLabel.textWrappingMode = TextWrappingModes.NoWrap;
-            recordLabel.fontSizeMin = 16f;
-            for (int i = 0; i < 3; i++)
-                recordStars.Add(Picture("Star" + i, recordBadge, CelebrationSprites.Sparkle, Vector2.zero, Vector2.one * (i == 0 ? 24f : 16f)));
-            recordStars[0].rectTransform.anchoredPosition = new Vector2(100f, 22f);
-            recordStars[1].rectTransform.anchoredPosition = new Vector2(-104f, -16f);
-            recordStars[2].rectTransform.anchoredPosition = new Vector2(88f, -25f);
             recordBadge.gameObject.SetActive(false);
         }
 
+        /// <summary>A navy TMP label on a clean material (Memora Rounded, optional face dilate for weight).</summary>
+        private TMP_Text TimeLabel(string name, RectTransform parent, float size, float dilate)
+        {
+            TMP_Text label = Label(name, parent, Vector2.zero, new Vector2(200f, 40f), size, bodyFont, TimeInk, TextAlignmentOptions.MidlineLeft);
+            CleanTextMaterial.Apply(label, bodyFont, size, TimeInk, TimeInk, 0f, Color.clear, 0f, dilate);
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.richText = false;
+            return label;
+        }
         /// <summary>One tab of the ranking box: rim, fill, gloss and TMP label; a click shows its view.</summary>
         private RectTransform BuildTab(string name, string text, EndView view, out TMP_Text label)
         {
@@ -307,7 +316,8 @@ namespace Memora.Gameplay
             bool show = TryTime(hero, out EndTime time);
             timeCapsule.gameObject.SetActive(show);
             if (!show) return;
-            capsuleLabel.text = (time.Completed ? "Tempo de conclusão: " : "Tempo jogado: ") + "<b>" + PlayerTimeTracker.Format(time.Seconds) + "</b>";
+            capsuleTitle.text = time.Completed ? "Tempo de conclusão:" : "Tempo jogado:";
+            capsuleValue.text = PlayerTimeTracker.Format(time.Seconds);
             capsuleStar.gameObject.SetActive(time.Completed && hero.Id == bestTimePlayer);
         }
 
@@ -319,33 +329,43 @@ namespace Memora.Gameplay
             recordBadge.SetParent(target, false);
             recordBadge.SetAsLastSibling();
             recordBadge.pivot = new Vector2(.5f, .5f);
+            recordBadge.localEulerAngles = Vector3.zero;
             LayoutRecordBadge();
         }
 
         /// <summary>
-        /// Winner card: a sticker on the card's right edge, over the laurel (clear of the name, the caption, the time
-        /// capsule and the tabs above). A row: smaller, on the row's top edge above its time pill.
+        /// Winner card: the badge is placed by <see cref="LayoutCardTexts"/> (its own line under the time, inside the
+        /// card). A row: smaller, on the row's top edge above its time pill, inside the box.
         /// </summary>
         private void LayoutRecordBadge()
         {
             if (recordBadge == null || !recordBadge.gameObject.activeSelf) return;
             var target = (RectTransform)recordBadge.parent;
-            if (target == cardRect)
-            {
-                recordBadge.anchorMin = recordBadge.anchorMax = new Vector2(1f, .5f);
-                recordBadge.localScale = Vector3.one * (cardRect.sizeDelta.y < 160f ? .9f : 1f);
-                recordBadge.anchoredPosition = new Vector2(-38f, 4f);
-                recordBadge.localEulerAngles = new Vector3(0f, 0f, 6f);
-                return;
-            }
+            if (target == cardRect) return;
+            SizeRecordBadge(false);
             bool narrow = target.sizeDelta.x < 600f;
             float pillWidth = narrow ? 138f : 200f, pillMargin = narrow ? 14f : 24f;
             recordBadge.anchorMin = recordBadge.anchorMax = new Vector2(1f, 1f);
-            recordBadge.localScale = Vector3.one * (narrow ? .6f : .68f);
-            recordBadge.anchoredPosition = new Vector2(-(pillMargin + pillWidth * .5f), narrow ? -4f : -2f);
-            recordBadge.localEulerAngles = Vector3.zero;
+            recordBadge.localScale = Vector3.one * (narrow ? .66f : .74f);
+            recordBadge.anchoredPosition = new Vector2(-(pillMargin + pillWidth * .5f), narrow ? -2f : 0f);
         }
 
+        /// <summary>Badge size from its text: [12 | trophy | 8 | Novo recorde! | 16].</summary>
+        private float SizeRecordBadge(bool compact)
+        {
+            float height = compact ? 34f : 38f, trophy = height - 8f;
+            recordLabel.fontSize = recordLabel.fontSizeMax = compact ? 20f : 22f;
+            float text = recordLabel.GetPreferredValues(recordLabel.text).x;
+            float width = 12f + trophy + 8f + text + 16f;
+            recordBadge.sizeDelta = new Vector2(width, height);
+            recordTrophy.rectTransform.sizeDelta = Vector2.one * trophy;
+            recordTrophy.rectTransform.anchoredPosition = new Vector2(-width * .5f + 12f + trophy * .5f, 1f);
+            recordLabel.rectTransform.sizeDelta = new Vector2(text + 6f, height);
+            recordLabel.rectTransform.anchoredPosition = new Vector2(-width * .5f + 12f + trophy + 8f + text * .5f + 3f, 1f);
+            foreach (string layer in new[] { "Rim", "Fill", "Gloss" })
+                recordBadge.Find(layer).GetComponent<Image>().pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(height * .5f - (layer == "Rim" ? 0f : 2.5f));
+            return width;
+        }
         // =====================================================================================================
         // Layout and motion
         // =====================================================================================================
@@ -383,38 +403,103 @@ namespace Memora.Gameplay
             tab.localScale = Vector3.one;
         }
 
-        /// <summary>Name, caption and time capsule on the winner card (scaled with the card's height).</summary>
-        private void LayoutCardTexts(float textX, float scale)
+
+        private readonly struct CardMetrics
         {
-            bool capsule = timeCapsule.gameObject.activeSelf;
-            // The "Novo recorde!" sticker takes the right end of the card: the name and caption keep their left edge
-            // and end before it.
-            bool sticker = recordBadge.gameObject.activeSelf && recordBadge.parent == cardRect;
-            float textWidth0 = sticker ? 330f : 470f, textCenter = textX - (470f - textWidth0) * .5f;
-            cardName.rectTransform.sizeDelta = new Vector2(textWidth0, cardName.rectTransform.sizeDelta.y);
-            cardCaption.rectTransform.sizeDelta = new Vector2(textWidth0, cardCaption.rectTransform.sizeDelta.y);
-            cardName.rectTransform.anchoredPosition = new Vector2(textCenter, (capsule ? 40f : 22f) * scale);
-            cardCaption.rectTransform.anchoredPosition = new Vector2(textCenter, (capsule ? -4f : -34f) * scale);
-            if (!capsule) return;
-            float height = CapsuleHeight * Mathf.Max(.85f, scale);
-            capsuleLabel.fontSize = capsuleLabel.fontSizeMax = 22f * Mathf.Max(.88f, scale);
-            capsuleLabel.ForceMeshUpdate();
-            float textWidth = Mathf.Min(capsuleLabel.GetPreferredValues(capsuleLabel.text).x, 330f);
-            bool star = capsuleStar.gameObject.activeSelf;
-            float icon = height - 14f, width = 14f + icon + 8f + textWidth + (star ? 8f + icon : 0f) + 16f;
-            timeCapsule.sizeDelta = new Vector2(width, height);
-            float left = textX - 235f;
-            timeCapsule.anchoredPosition = new Vector2(left + width * .5f, -48f * scale);
-            capsuleIcon.rectTransform.sizeDelta = Vector2.one * icon;
-            capsuleIcon.rectTransform.anchoredPosition = new Vector2(-width * .5f + 14f + icon * .5f, 0f);
-            capsuleLabel.rectTransform.sizeDelta = new Vector2(textWidth + 4f, height - 6f);
-            capsuleLabel.rectTransform.anchoredPosition = new Vector2(-width * .5f + 14f + icon + 8f + textWidth * .5f, 1f);
-            capsuleStar.rectTransform.sizeDelta = Vector2.one * icon;
-            capsuleStar.rectTransform.anchoredPosition = new Vector2(width * .5f - 16f - icon * .5f, 0f);
-            foreach (string layer in new[] { "Edge", "Fill" })
-                timeCapsule.Find(layer).GetComponent<Image>().pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(height * .5f - (layer == "Fill" ? 2.5f : 0f));
+            public readonly float NameHeight, NameSize, CaptionHeight, CaptionSize, TimeHeight, TitleSize, ValueSize, Icon, RecordHeight, Gap, Padding, Base;
+            public CardMetrics(bool compact)
+            {
+                NameHeight = compact ? 50f : 58f; NameSize = compact ? 46f : 52f;
+                CaptionHeight = compact ? 30f : 34f; CaptionSize = compact ? 24f : 28f;
+                TimeHeight = compact ? 44f : 50f; TitleSize = compact ? 19f : 21f; ValueSize = compact ? 26f : 30f; Icon = compact ? 33f : 38f;
+                RecordHeight = compact ? 34f : 38f; Gap = compact ? 6f : 9f; Padding = compact ? 12f : 16f; Base = compact ? 140f : 170f;
+            }
         }
 
+        private bool RecordOnCard => recordBadge != null && recordBadge.gameObject.activeSelf && recordBadge.parent == cardRect;
+
+        /// <summary>
+        /// Height of the winner card for what it shows: never less than before (170, compact 140); with the time and
+        /// "Novo recorde!" lines it grows just enough for the stack name / caption / time / record plus padding.
+        /// </summary>
+        private float CardHeightFor(bool compact)
+        {
+            var m = new CardMetrics(compact);
+            float content = m.NameHeight + m.CaptionHeight;
+            if (timeCapsule != null && timeCapsule.gameObject.activeSelf) content += m.Gap + m.TimeHeight;
+            if (RecordOnCard) content += m.Gap + m.RecordHeight;
+            return Mathf.Max(m.Base, content + m.Padding * 2f);
+        }
+
+        /// <summary>
+        /// The winner card's text column, top to bottom and left-aligned: name, placement/completion caption, the time
+        /// capsule ([stopwatch] Tempo de conclusão: 08min 42s) and "Novo recorde!" on its own line. Every element is
+        /// measured: the capsule and the badge take the width their texts need (no ellipsis, no cut); only a value
+        /// that could not fit the column (e.g. "1h 05min 12s" at the compact size) scales its fonts down together.
+        /// </summary>
+        private void LayoutCardTexts(float textX, float columnWidth, float cardHeight, bool compact)
+        {
+            var m = new CardMetrics(compact);
+            bool capsule = timeCapsule.gameObject.activeSelf, record = RecordOnCard;
+            float left = textX - columnWidth * .5f + 2f;
+            float content = m.NameHeight + m.CaptionHeight + (capsule ? m.Gap + m.TimeHeight : 0f) + (record ? m.Gap + m.RecordHeight : 0f);
+            float y = content * .5f;
+
+            cardName.fontSize = cardName.fontSizeMax = m.NameSize;
+            cardName.fontSizeMin = 24f;
+            cardName.rectTransform.sizeDelta = new Vector2(columnWidth, m.NameHeight + 6f);
+            cardName.rectTransform.anchoredPosition = new Vector2(textX, y - m.NameHeight * .5f);
+            y -= m.NameHeight;
+            cardCaption.fontSize = cardCaption.fontSizeMax = m.CaptionSize;
+            cardCaption.fontSizeMin = 18f;
+            cardCaption.rectTransform.sizeDelta = new Vector2(columnWidth, m.CaptionHeight);
+            cardCaption.rectTransform.anchoredPosition = new Vector2(textX, y - m.CaptionHeight * .5f);
+            y -= m.CaptionHeight;
+
+            if (capsule)
+            {
+                y -= m.Gap;
+                float height = m.TimeHeight, fit = 1f;
+                float width = 0f, title = 0f, value = 0f, icon = m.Icon;
+                bool star = capsuleStar.gameObject.activeSelf;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    capsuleTitle.fontSize = capsuleTitle.fontSizeMax = m.TitleSize * fit;
+                    capsuleValue.fontSize = capsuleValue.fontSizeMax = m.ValueSize * fit;
+                    title = capsuleTitle.GetPreferredValues(capsuleTitle.text).x;
+                    value = capsuleValue.GetPreferredValues(capsuleValue.text).x;
+                    width = 14f + icon + 10f + title + 8f + value + (star ? 8f + icon * .7f : 0f) + 20f;
+                    if (width <= columnWidth) break;
+                    fit *= (columnWidth - (14f + icon + 10f + 8f + 20f)) / (width - (14f + icon + 10f + 8f + 20f));
+                }
+                timeCapsule.sizeDelta = new Vector2(width, height);
+                timeCapsule.anchoredPosition = new Vector2(left + width * .5f, y - height * .5f);
+                float x = -width * .5f + 14f;
+                capsuleIcon.rectTransform.sizeDelta = Vector2.one * icon;
+                capsuleIcon.rectTransform.anchoredPosition = new Vector2(x + icon * .5f, 0f);
+                x += icon + 10f;
+                capsuleTitle.rectTransform.sizeDelta = new Vector2(title + 4f, height);
+                capsuleTitle.rectTransform.anchoredPosition = new Vector2(x + title * .5f + 2f, 0f);
+                x += title + 8f;
+                capsuleValue.rectTransform.sizeDelta = new Vector2(value + 4f, height);
+                capsuleValue.rectTransform.anchoredPosition = new Vector2(x + value * .5f + 2f, 1f);
+                x += value + 8f;
+                capsuleStar.rectTransform.sizeDelta = Vector2.one * icon * .7f;
+                capsuleStar.rectTransform.anchoredPosition = new Vector2(x + icon * .35f, 0f);
+                foreach (string layer in new[] { "Edge", "Fill", "Gloss" })
+                    timeCapsule.Find(layer).GetComponent<Image>().pixelsPerUnitMultiplier = CelebrationSprites.CornerMultiplier(height * .5f - (layer == "Edge" ? 0f : 2.5f));
+                y -= height;
+            }
+
+            if (record)
+            {
+                y -= m.Gap;
+                float width = SizeRecordBadge(compact);
+                recordBadge.anchorMin = recordBadge.anchorMax = new Vector2(.5f, .5f);
+                recordBadge.localScale = Vector3.one;
+                recordBadge.anchoredPosition = new Vector2(left + width * .5f, y - m.RecordHeight * .5f);
+            }
+        }
         /// <summary>The status pill with an optional icon on its left (the text centred in the space that is left).</summary>
         private static void LayoutStatus(EndRow row, float pillWidth, float pillHeight, bool narrow)
         {
@@ -472,26 +557,28 @@ namespace Memora.Gameplay
             viewMotion = null;
         }
 
-        /// <summary>The "Novo recorde!" badge pops in with stars once its card or row is shown.</summary>
+        /// <summary>
+        /// "Novo recorde!" enters once its card or row is shown: a short fade and a gentle scale-up (no strong bounce),
+        /// then a few stars around it. It stays still afterwards (no loop).
+        /// </summary>
         private IEnumerator RevealRecord()
         {
             if (!NewRecordVisible) yield break;
             LayoutRecordBadge();
             Vector3 rest = recordBadge.localScale;
-            recordBadge.localScale = Vector3.zero;
-            yield return UIMotion.Tween(.35f, t => recordBadge.localScale = rest * Mathf.LerpUnclamped(0f, 1f, UIMotion.EaseOutBack(t, 1.8f)));
+            recordGroup.alpha = 0f;
+            yield return UIMotion.Tween(.32f, t =>
+            {
+                recordGroup.alpha = UIMotion.EaseOutCubic(t);
+                recordBadge.localScale = rest * Mathf.LerpUnclamped(.8f, 1f, UIMotion.EaseOutBack(t, 1.2f));
+            });
+            recordGroup.alpha = 1f;
             recordBadge.localScale = rest;
             Sprite star = theme != null ? theme.starYellow : null;
-            UIEffects.Sparkles(endPanel, endPanel.InverseTransformPoint(recordBadge.position), star, 6, 20f, 110f);
+            UIEffects.Sparkles(endPanel, endPanel.InverseTransformPoint(recordBadge.position), star, 4, 16f, 80f);
         }
 
-        /// <summary>Gentle loop of the badge: a slow glow pulse and twinkling stars (called by the end loop).</summary>
-        private void PulseRecord(float time)
-        {
-            if (!NewRecordVisible) return;
-            recordGlow.color = new Color(1f, .86f, .35f, .32f + .2f * Mathf.Sin(time * 2.2f));
-            for (int i = 0; i < recordStars.Count; i++)
-                recordStars[i].rectTransform.localScale = Vector3.one * (1f + .18f * Mathf.Sin(time * 3.1f + i * 2.1f));
-        }
+        /// <summary>Kept for the end loop: the badge no longer pulses (it stays still after its entrance).</summary>
+        private void PulseRecord(float time) { }
     }
 }

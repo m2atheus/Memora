@@ -73,7 +73,7 @@ namespace Memora.Gameplay
 
         // ---------- measures (1760 x 960 content units) ----------
         private const float EndWidth = 1100f, EndFrame = 12f, HeaderWidth = 760f, HeaderHeight = 108f;
-        private const float MessageWidth = 940f, MessageHeight = 58f, BoxWidth = 940f, CardWidth = 840f;
+        private const float MessageWidth = 940f, MessageHeight = 58f, BoxWidth = 940f, CardWidth = 880f;
         private const float ButtonWidth = 456f, ButtonGap = 28f;
         /// <summary>How far the trophy rises above the panel's top edge.</summary>
         private const float TrophyOverhang = 136f;
@@ -515,14 +515,42 @@ namespace Memora.Gameplay
             const float headerCenter = 46f, headerBottom = headerCenter + HeaderHeight * .5f + 6f, sectionGap = 16f;
             const float messageCenter = headerBottom + sectionGap + MessageHeight * .5f;
             const float boxTop = messageCenter + MessageHeight * .5f + sectionGap + 30f;
-            float cardTop = boxTop + (compact ? 40f : 50f), cardHeight = compact ? 140f : 170f;
+            // The winner card grows with what it shows (name, caption, time, "Novo recorde!"); the whole screen must
+            // still fit the 960-unit content with the trophy above it. When it would not, the card first uses its
+            // compact sizes, then the rows' gaps and heights and the air between sections tighten a little (never the
+            // card's texts or the buttons).
+            bool compactCard = compact;
+            float cardHeight = CardHeightFor(compactCard);
+            float cardAir = compact ? 40f : 50f, rowsAir = compact ? 22f : 20f, boxAir = compact ? 22f : 26f, buttonsAir = compact ? 24f : 28f;
             // Two columns use almost the whole box (2 x 445 + 16 inside 940) so names keep a readable size.
             float rowWidth = twoColumns ? 445f : 800f, rowHeight = compact ? 62f : 74f, rowGap = compact ? 10f : 16f, columnGap = 16f;
-            float rowsTop = cardTop + cardHeight + (compact ? 22f : 20f);
-            float rowsBottom = perColumn > 0 ? rowsTop + perColumn * rowHeight + (perColumn - 1) * rowGap : cardTop + cardHeight;
-            float boxBottom = rowsBottom + (compact ? 22f : 26f);
             float buttonHeight = compact ? 88f : 96f;
-            float buttonsTop = boxBottom + (compact ? 24f : 28f);
+            float RowsHeight() => perColumn > 0 ? rowsAir + perColumn * rowHeight + (perColumn - 1) * rowGap : 0f;
+            float Total() => boxTop + cardAir + cardHeight + RowsHeight() + boxAir + buttonsAir + buttonHeight + 34f;
+            const float maxHeight = 960f - TrophyOverhang;
+            if (Total() > maxHeight && !compactCard) { compactCard = true; cardHeight = CardHeightFor(true); }
+            float excess = Total() - maxHeight;
+            if (excess > 0f && perColumn > 1)
+            {
+                float cut = Mathf.Min(excess, (perColumn - 1) * (rowGap - 6f));
+                rowGap -= cut / (perColumn - 1); excess -= cut;
+            }
+            if (excess > 0f && perColumn > 0)
+            {
+                float cut = Mathf.Min(excess, perColumn * (rowHeight - 54f));
+                rowHeight -= cut / perColumn; excess -= cut;
+            }
+            if (excess > 0f)
+            {
+                float cut = Mathf.Min(excess, (cardAir - 34f) + (rowsAir - 14f) + (boxAir - 16f) + (buttonsAir - 18f));
+                float k = cut / Mathf.Max(1f, (cardAir - 34f) + (rowsAir - 14f) + (boxAir - 16f) + (buttonsAir - 18f));
+                cardAir -= (cardAir - 34f) * k; rowsAir -= (rowsAir - 14f) * k; boxAir -= (boxAir - 16f) * k; buttonsAir -= (buttonsAir - 18f) * k;
+            }
+            float cardTop = boxTop + cardAir;
+            float rowsTop = cardTop + cardHeight + rowsAir;
+            float rowsBottom = perColumn > 0 ? rowsTop + perColumn * rowHeight + (perColumn - 1) * rowGap : cardTop + cardHeight;
+            float boxBottom = rowsBottom + boxAir;
+            float buttonsTop = boxBottom + buttonsAir;
             float height = buttonsTop + buttonHeight + 34f;
             float top = height * .5f;
 
@@ -544,7 +572,8 @@ namespace Memora.Gameplay
             // Winner card (positions relative to the box centre).
             cardRect.sizeDelta = new Vector2(CardWidth, cardHeight);
             cardRect.anchoredPosition = new Vector2(0f, top - cardTop - cardHeight * .5f - boxCenter);
-            float avatarX = -CardWidth * .5f + 165f, scale = cardHeight / 170f;
+            // The portrait keeps its own size (it does not grow with a taller card) and stays centred vertically.
+            float avatarX = -CardWidth * .5f + 165f, scale = compactCard ? 140f / 170f : 1f;
             SetChild(cardRect, "Glow", new Vector2(avatarX, 0f), new Vector2(230f, 230f) * scale);
             SetChild(cardRect, "AvatarRing", new Vector2(avatarX, 0f), new Vector2(150f, 150f) * scale);
             SetChild(cardRect, "AvatarRim", new Vector2(avatarX, 0f), new Vector2(138f, 138f) * scale);
@@ -556,10 +585,10 @@ namespace Memora.Gameplay
             SetChild(cardRect, "Divider", new Vector2(avatarX + 112f, 0f), new Vector2(4f, cardHeight - 70f));
             SetChild(cardRect, "LaurelLeft", new Vector2(-CardWidth * .5f + 34f, -4f), new Vector2(50f, 75f) * scale);
             SetChild(cardRect, "LaurelRight", new Vector2(CardWidth * .5f - 34f, -4f), new Vector2(50f, 75f) * scale);
-            float textX = avatarX + 136f + 235f;
-            cardName.fontSize = cardName.fontSizeMax = compact ? 46f : 52f;
-            // Name, caption and (with times) the "Tempo de conclusão" capsule below them.
-            LayoutCardTexts(textX, scale);
+            // Text column: from 24 units after the divider to just before the right laurel.
+            float columnLeft = avatarX + 136f, columnRight = CardWidth * .5f - 62f;
+            // Name, caption, the "Tempo de conclusão" capsule and "Novo recorde!", stacked in the text column.
+            LayoutCardTexts((columnLeft + columnRight) * .5f, columnRight - columnLeft, cardHeight, compactCard);
             cardMedalLabel.fontSize = cardMedalLabel.fontSizeMax = 28f * scale;
 
             // Other participants.
@@ -653,7 +682,7 @@ namespace Memora.Gameplay
             foreach (EndRow row in endRows) if (row.root.gameObject.activeSelf) { row.group.alpha = 0f; rows.Add(row); }
             Vector2 trophyRest = trophyGroup.anchoredPosition;
             trophyCanvas.alpha = 0f; headerGroup.alpha = 0f; messageGroup.alpha = 0f; boxGroup.alpha = 0f; cardGroup.alpha = 0f; buttonsGroup.alpha = 0f;
-            if (NewRecordVisible) recordBadge.localScale = Vector3.zero;
+            if (NewRecordVisible) recordGroup.alpha = 0f;
             yield return new WaitForSecondsRealtime(.1f);
 
             StartCoroutine(UIMotion.Tween(.3f, t =>
