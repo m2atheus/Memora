@@ -205,17 +205,19 @@ namespace Memora.Controllers
                 // The player's own special card (if still unused) hides among the pairs; it is consumed only when
                 // revealed. The match's difficulty and the player's own house decide the card count (never a phase
                 // shared by the team); houses 1-5 use the educational identical pairs.
-                // Houses 6-10: never a connection pair this player has already been dealt (their own history only).
+                // In every phase: never an image, connection or question this player has already been dealt (their own
+                // history only; another player may get the same cards).
                 challenge.Begin(game, game.Turns.ChallengePairCount, Random.Range(0, int.MaxValue), game.Turns.IsSolo, game.PendingSpecialCard,
                     game.Turns.ChallengeHouse, game.Difficulty, game.ConnectionHistoryOf(player.Id));
                 if (challenge.RepeatedConnections > 0)
-                    Debug.LogWarning($"{(challenge.IsQuizChallenge ? ChallengeMechanics.QuizTitle : ChallengeMechanics.ConnectionsTitle)}: " +
+                    Debug.LogWarning($"{(challenge.IsQuizChallenge ? ChallengeMechanics.QuizTitle : challenge.IsConnectionChallenge ? ChallengeMechanics.ConnectionsTitle : "Cartas educativas")}: " +
                         $"{player.DisplayName} já recebeu todos os pares disponíveis; {challenge.RepeatedConnections} par(es) " +
                         "vistos há mais tempo voltaram neste desafio. Cadastre mais pares no banco para evitar repetições.");
             }
             // A connection pair counts as used from the moment it enters a challenge, found or not (a challenge resumed
             // from an older save is added too). The deal is saved at once, so leaving the game never undoes it.
-            // Same for the questions of "Perguntas e Respostas": each player's own history, never a team list.
+            // Same for the images of houses 1-5 and the questions of "Perguntas e Respostas": each player's own
+            // history, never a team list.
             if (challenge.TracksPairHistory && game.RecordConnections(player.Id, challenge.ConnectionPairIds) > 0) SaveProgressAfterDeal();
             ui.SetBoardHint(game.Turns.IsSolo ? (restored ? "Continue o seu desafio!" : "Seu desafio está pronto!")
                 : restored ? $"{player.DisplayName}, continue de onde parou! Acertou, continua jogando."

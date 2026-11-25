@@ -75,6 +75,66 @@ namespace Memora.Tests
             Assert.That(EducationalCardBank.Pick(FakeBank(), 0, new System.Random(1)), Is.Empty);
         }
 
+        // ---------- each player's own history: an image never comes back to the same player ----------
+
+        [Test]
+        public void AnEmptyHistoryDrawsExactlyAsBeforeAndOtherPhasesDoNotCount()
+        {
+            List<EducationalCardBank.Entry> bank = FakeBank();
+            for (int seed = 0; seed < 50; seed++)
+            {
+                string[] plain = EducationalCardBank.Pick(bank, 4, new System.Random(seed)).Select(entry => entry.id).ToArray();
+                string[] empty = EducationalCardBank.Pick(bank, 4, new System.Random(seed), false, new List<string>(), out int none).Select(entry => entry.id).ToArray();
+                // Ids of connections and questions share the player's history; they never hide an image.
+                string[] others = EducationalCardBank.Pick(bank, 4, new System.Random(seed), false, new List<string> { "card0", "girafa-pescoco", "quiz-1" }, out int ignored)
+                    .Select(entry => entry.id).ToArray();
+                Assert.That(empty, Is.EqualTo(plain), "Another player (empty history) may get the very same images.");
+                Assert.That(others, Is.EqualTo(plain));
+                Assert.That(none + ignored, Is.Zero);
+            }
+        }
+
+        [Test]
+        public void AnExhaustedBankRepeatsOnlyTheOldestImagesAndSaysSo()
+        {
+            // Only card0 and card2 are unseen; the history lists every other image, oldest first.
+            List<EducationalCardBank.Entry> bank = FakeBank();
+            var history = bank.Select(entry => entry.id).Where(id => id != "card0" && id != "card2").Select(EducationalCardBank.HistoryIdOf).ToList();
+            List<EducationalCardBank.Entry> picked = EducationalCardBank.Pick(bank, 4, new System.Random(3), false, history, out int repeated);
+            Assert.That(picked.Count, Is.EqualTo(4), "The challenge keeps its size.");
+            Assert.That(repeated, Is.EqualTo(2), "Reported, never silent.");
+            Assert.That(picked.Select(entry => entry.id).Take(2), Is.EquivalentTo(new[] { "card0", "card2" }), "Every unseen image first.");
+            // Oldest first, still never two images of one theme pair: card1 and card3 share theirs with card0 and card2.
+            Assert.That(picked.Select(entry => entry.id).Skip(2), Is.EqualTo(new[] { "card4", "card6" }));
+        }
+
+        [TestCase(GameDifficulty.Easy)]
+        [TestCase(GameDifficulty.Medium)]
+        [TestCase(GameDifficulty.Hard)]
+        public void APlayerNeverGetsAnImageTwiceInTheFiveHouses(GameDifficulty difficulty)
+        {
+            var bank = AssetDatabase.LoadAssetAtPath<EducationalCardBank>(BankPath);
+            int expected = Enumerable.Range(1, 5).Sum(house => BoardJourney.PairCountFor(house, difficulty));
+            for (int seed = 0; seed < 60; seed++)
+            {
+                var history = new List<string>();
+                var random = new System.Random(seed);
+                for (int house = 1; house <= 5; house++)
+                {
+                    List<CardData> deck = bank.BuildDeck(BoardJourney.PairCountFor(house, difficulty), random, true, history, out int repeated);
+                    try
+                    {
+                        string[] images = deck.Select(card => EducationalCardBank.HistoryIdOf(card.AssociationId)).Distinct().ToArray();
+                        Assert.That(repeated, Is.Zero, $"house {house}, seed {seed}");
+                        Assert.That(images.Intersect(history), Is.Empty, "Never an image already dealt to this player.");
+                        history.AddRange(images);
+                    }
+                    finally { foreach (CardData card in deck) Object.DestroyImmediate(card); }
+                }
+                Assert.That(history.Distinct().Count(), Is.EqualTo(expected), "Every image of the phase is a new one.");
+            }
+        }
+
         // ---------- Unity Editor (asset database / ScriptableObject) ----------
 
         [Test]

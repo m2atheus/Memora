@@ -338,9 +338,15 @@ namespace Memora.Tests
                     Assert.That(controller.BoardView.Pieces[0].IsHighlighted, Is.True);
                     Assert.That(controller.BoardView.Pieces.Skip(1).Any(piece => piece.IsHighlighted), Is.False);
                     // Completing keeps the turn (house 5), a miss passes it.
+                    string[] house4Images = controller.Challenge.ConnectionPairIds.ToArray();
                     yield return Solve(controller.Challenge);
                     yield return WaitUntil(() => session.Game.Journey.HouseOf(0) == 5 && controller.UI.ChallengeVisible && !controller.IsTransitioning && !controller.Challenge.IsResolving, "player 1 at house 5");
                     Assert.That(session.Game.Turns.ActiveIndex, Is.Zero);
+                    // Houses 1-5: the same player never gets an image again (their own history, kept with the save).
+                    AssertEducationalPairs(controller.Challenge, true);
+                    Assert.That(controller.Challenge.ConnectionPairIds.Intersect(house4Images), Is.Empty, "No image of house 4 comes back at house 5.");
+                    Assert.That(session.Game.ConnectionHistoryOf(session.Game.Players.Players[0].Id), Is.SupersetOf(house4Images).And.SupersetOf(controller.Challenge.ConnectionPairIds),
+                        "Both deals are in the player's own history.");
                     yield return Miss(controller.Challenge);
                     yield return ReadyFor(controller, 1);
                     Assert.That(controller.Challenge.Session.Cards.Count, Is.EqualTo(16), "House 11: advanced.");
@@ -1173,6 +1179,9 @@ namespace Memora.Tests
             var pairs = cards.GroupBy(card => card.AssociationId).ToArray();
             Assert.That(pairs.All(pair => pair.Count() == 2 && pair.Select(card => card.Image).Distinct().Count() == 1), Is.True, "Each pair is two copies of one image.");
             Assert.That(pairs.Select(pair => pair.First().Image).Distinct().Count(), Is.EqualTo(pairs.Length), "No image repeated across pairs.");
+            Assert.That(challenge.IsEducationalChallenge && challenge.TracksPairHistory, Is.True, "Houses 1-5 feed the player's history.");
+            Assert.That(challenge.ConnectionPairIds.Count, Is.EqualTo(pairs.Length));
+            Assert.That(challenge.ConnectionPairIds.All(id => id.StartsWith(EducationalCardBank.HistoryPrefix, System.StringComparison.Ordinal)), Is.True);
         }
 
         /// <summary>

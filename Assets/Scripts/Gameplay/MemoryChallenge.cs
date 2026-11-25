@@ -112,10 +112,15 @@ namespace Memora.Gameplay
         public bool IsQuizChallenge { get; private set; }
         /// <summary>The questions bank of the third phase (null when the scene has none: phase 3 then keeps its old cards).</summary>
         public QuizCardBank QuizBank => quizBank;
-        /// <summary>Connections and questions are never dealt twice to the same player (their pairs go to the history).</summary>
-        public bool TracksPairHistory => IsConnectionChallenge || IsQuizChallenge;
+        /// <summary>The running challenge draws its identical pairs from the educational bank (houses 1-5).</summary>
+        public bool IsEducationalChallenge { get; private set; }
         /// <summary>
-        /// Association ids of the running connections or questions challenge, in deck order (empty for any other
+        /// Images of the first phase, connections and questions are never dealt twice to the same player while their
+        /// bank has unseen ones (the dealt pairs go to that player's own history).
+        /// </summary>
+        public bool TracksPairHistory => IsConnectionChallenge || IsQuizChallenge || IsEducationalChallenge;
+        /// <summary>
+        /// Pair ids of the running first-phase, connections or questions challenge, in deck order (empty for any other
         /// challenge): what enters the player's history. Empty, used and special cards are not pairs and never appear here.
         /// </summary>
         public IReadOnlyList<string> ConnectionPairIds
@@ -126,7 +131,10 @@ namespace Memora.Gameplay
                 if (!TracksPairHistory || Session == null) return ids;
                 foreach (CardModel card in Session.Cards)
                 {
-                    string id = IsQuizChallenge ? QuizCardBank.PairIdOf(card.Data.AssociationId) : ConnectionCardBank.PairIdOf(card.Data.AssociationId);
+                    string association = card.Data.AssociationId;
+                    string id = IsQuizChallenge ? QuizCardBank.PairIdOf(association)
+                        : IsConnectionChallenge ? ConnectionCardBank.PairIdOf(association)
+                        : EducationalCardBank.HistoryIdOf(association);
                     if (id != null && !ids.Contains(id)) ids.Add(id);
                 }
                 return ids;
@@ -259,6 +267,7 @@ namespace Memora.Gameplay
             IMatchValidator validator = new MatchValidator();
             bool connections = UsesConnectionCards(house, pairCount);
             bool quiz = !connections && UsesQuizCards(house, pairCount);
+            bool educational = false;
             if (connections)
             {
                 // Different pairs every challenge, one card per side, matched by the bank's explicit connections.
@@ -277,11 +286,14 @@ namespace Memora.Gameplay
             }
             else if (UsesEducationalCards(house, pairCount))
             {
-                // Different images every challenge; two copies of each, matched by their shared association.
-                // Houses 1-5 draw from every entry; another phase falling back on this bank (e.g. "Difícil" phase 3)
-                // keeps drawing only the original illustrations, exactly as before.
-                deck = firstPhaseBank.BuildDeck(pairCount, random, UsesEducationalCards(house));
+                // Different images every challenge, never one this player has already been dealt while the bank has
+                // unseen ones; two copies of each, matched by their shared association. Houses 1-5 draw from every
+                // entry; another phase falling back on this bank (e.g. "Difícil" phase 3) keeps drawing only the
+                // original illustrations, exactly as before.
+                deck = firstPhaseBank.BuildDeck(pairCount, random, UsesEducationalCards(house), usedConnections, out int repeated);
+                RepeatedConnections = repeated;
                 created.AddRange(deck);
+                educational = true;
             }
             else
             {
@@ -296,6 +308,7 @@ namespace Memora.Gameplay
             Shuffle(deck, random);
             var session = new MemorySession(deck, validator);
             Difficulty = difficulty;
+            IsEducationalChallenge = educational;
             // Every kind is shuffled over the whole grid (the deck itself is shuffled too): extra cards can be
             // anywhere, never always last, and the special card never sits in a fixed slot.
             Install(owner, solo, house, composition, composition.BuildSlots(random), session, created, Array.Empty<int>(), false, connections, quiz);
@@ -364,6 +377,8 @@ namespace Memora.Gameplay
             ChallengeComposition composition = ChallengeComposition.Create(record.pairs, empty + (special != SpecialCardType.None ? 1 : 0), special);
             Difficulty = difficulty;
             RepeatedConnections = 0;
+            // A grid of educational copies ("abacaxi#1") keeps feeding its owner's history after a continue.
+            IsEducationalChallenge = !connections && !quiz && deck.All(card => EducationalCardBank.IsRuntimeCardId(card.Id));
             Install(owner, solo, record.house, composition, kinds, session, created, usedExtras, specialUsed, connections, quiz);
             int left = PairCount - MatchedPairs;
             FeedbackChanged?.Invoke(MatchedPairs == 0 ? "Continue de onde parou! Procure os pares."

@@ -44,6 +44,22 @@ namespace Memora.Gameplay
         [SerializeField] private List<Entry> entries = new List<Entry>();
         public IReadOnlyList<Entry> Entries => entries;
 
+        /// <summary>
+        /// Prefix of the first phase's ids in a player's history ("educativa:abacaxi"), which also holds the pairs of
+        /// "Memória das Conexões" and "Perguntas e Respostas": the prefix keeps the three kinds apart.
+        /// </summary>
+        public const string HistoryPrefix = "educativa:";
+
+        /// <summary>History id of an entry (the association id of its two cards).</summary>
+        public static string HistoryIdOf(string entryId) => string.IsNullOrWhiteSpace(entryId) ? null : HistoryPrefix + entryId;
+
+        /// <summary>True for the id of a runtime copy of this bank ("abacaxi#1").</summary>
+        public static bool IsRuntimeCardId(string cardId)
+        {
+            int separator = string.IsNullOrEmpty(cardId) ? -1 : cardId.LastIndexOf('#');
+            return separator > 0 && separator < cardId.Length - 1;
+        }
+
         /// <summary>Entries that can be shown: an id, a caption and an image.</summary>
         public static bool IsUsable(Entry entry) => entry != null && !string.IsNullOrWhiteSpace(entry.id)
             && !string.IsNullOrWhiteSpace(entry.displayName) && entry.image != null;
@@ -89,6 +105,51 @@ namespace Memora.Gameplay
         }
 
         /// <summary>
+        /// Same draw for one player, who never gets back an image from <paramref name="history"/> (their own history,
+        /// oldest first; only the <see cref="HistoryPrefix"/> ids count) while the bank has enough images they have not
+        /// seen. Only when it is exhausted (e.g. after many "Volte uma casa") every unseen image is used and the rest
+        /// comes from the ones seen the longest time ago; <paramref name="repeated"/> tells how many, so nothing is
+        /// repeated silently. The rules of a single challenge (distinct ids and theme groups) always apply. An empty
+        /// history gives exactly the same draw as <see cref="Pick(IReadOnlyList{Entry}, int, System.Random, bool)"/>.
+        /// </summary>
+        public static List<Entry> Pick(IReadOnlyList<Entry> source, int pairCount, System.Random random, bool requireImage,
+            IReadOnlyList<string> history, out int repeated)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            repeated = 0;
+            var seenOrder = new List<string>();
+            if (history != null)
+                foreach (string id in history)
+                    if (id != null && id.StartsWith(HistoryPrefix, StringComparison.Ordinal) && id.Length > HistoryPrefix.Length)
+                        seenOrder.Add(id.Substring(HistoryPrefix.Length));
+            if (seenOrder.Count == 0) return Pick(source, pairCount, random, requireImage);
+
+            var seen = new HashSet<string>(seenOrder, StringComparer.Ordinal);
+            var fresh = new List<Entry>();
+            foreach (Entry entry in source) if (entry != null && !seen.Contains(entry.id)) fresh.Add(entry);
+            List<Entry> picked = Pick(fresh, pairCount, random, requireImage);
+            if (picked.Count >= pairCount) return picked;
+
+            // Exhausted for this player: the oldest images of their history complete the challenge.
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var groups = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Entry entry in picked) { ids.Add(entry.id); groups.Add(entry.GroupKey); }
+            foreach (string id in seenOrder)
+            {
+                if (picked.Count >= pairCount) break;
+                Entry old = null;
+                foreach (Entry entry in source)
+                    if (entry != null && entry.id == id && (!requireImage || IsUsable(entry))) { old = entry; break; }
+                if (old == null || ids.Contains(old.id) || groups.Contains(old.GroupKey)) continue;
+                ids.Add(old.id);
+                groups.Add(old.GroupKey);
+                picked.Add(old);
+                repeated++;
+            }
+            return picked;
+        }
+
+        /// <summary>
         /// Rebuilds one runtime copy from its id ("imageId#1"), e.g. to resume a saved challenge. False when the
         /// image is no longer in the bank.
         /// </summary>
@@ -118,8 +179,15 @@ namespace Memora.Gameplay
         /// <see cref="CanBuild(int, bool)"/>). Either way each drawn theme gives exactly two identical copies.
         /// </summary>
         public List<CardData> BuildDeck(int pairCount, System.Random random, bool includeFullCards)
+            => BuildDeck(pairCount, random, includeFullCards, null, out _);
+
+        /// <summary>
+        /// Same, for one player: never an image of their <paramref name="history"/> while the bank has enough unseen
+        /// ones (see <see cref="Pick(IReadOnlyList{Entry}, int, System.Random, bool, IReadOnlyList{string}, out int)"/>).
+        /// </summary>
+        public List<CardData> BuildDeck(int pairCount, System.Random random, bool includeFullCards, IReadOnlyList<string> history, out int repeated)
         {
-            List<Entry> picked = Pick(Source(includeFullCards), pairCount, random, true);
+            List<Entry> picked = Pick(Source(includeFullCards), pairCount, random, true, history, out repeated);
             if (picked.Count != pairCount) throw new InvalidOperationException("O banco de cartas educativas não tem imagens suficientes para " + pairCount + " pares.");
             var deck = new List<CardData>(pairCount * 2);
             foreach (Entry entry in picked)

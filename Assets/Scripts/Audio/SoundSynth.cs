@@ -331,6 +331,11 @@ namespace Memora.Audio
                         t.Add(barStart + i * beat * .5 + rng.Next() * .005, 1.2, Marimba(t.Rate, Frequency(note), song.ArpLevel * accent * (1 + rng.Next() * .08), .55));
                     }
                 }
+                // Off-beat chords: the chord an octave up, short and crisp, on the "and" of every beat.
+                if (song.StabLevel > 0)
+                    for (int i = 0; i < 4; i++)
+                        foreach (int note in chord.Pad)
+                            t.Add(barStart + (i + .5) * beat + rng.Next() * .003, .5, Marimba(t.Rate, Frequency(note + 12), song.StabLevel * (i % 2 == 1 ? 1 : .85), .32));
                 // Light percussion.
                 for (int i = 0; i < 8 && song.ShakerLevel > 0; i++)
                     t.Add(barStart + i * beat * .5, .08, Shaker(t.Rate, rng, song.ShakerLevel * (i % 2 == 1 ? 1 : .6)));
@@ -367,6 +372,8 @@ namespace Memora.Audio
             public (double at, int interval, double velocity)[] BassPattern;
             public int[] ArpPattern = { 0, 1, 2, 1, 3, 2, 1, 2 };
             public double PadLevel = .07, BassLevel = .42, ArpLevel = .16, MelodyLevel = .5, DoubleLevel, ShakerLevel, KickLevel, ClapLevel;
+            /// <summary>Short marimba chords on the off-beats (0 = none): the bouncy "upbeat" of a cheerful tune.</summary>
+            public double StabLevel;
             public bool DoubleWithBell;
         }
 
@@ -394,13 +401,14 @@ namespace Memora.Audio
             switch (track)
             {
                 case MusicTrack.Menu:
-                    // "Vamos jogar?": C major, 100 BPM, a bright and bouncy tune for the menus.
+                    // "Vamos jogar?": C major, 118 BPM, a lively tune for the menus: a bouncing bass, claps on 2 and 4
+                    // and short marimba chords on the off-beats under the music-box melody.
                     return new Song
                     {
-                        Bpm = 100, Bars = 16,
+                        Bpm = 118, Bars = 16,
                         Chords = new[] { "C", "Am", "F", "G", "C", "Am", "Dm", "G", "F", "G", "Em", "Am", "F", "G", "C", "G" },
-                        BassPattern = new[] { (0.0, 0, 1.0), (1.5, 7, .7), (2.0, 0, .9), (3.0, 12, .6) },
-                        ArpLevel = .11, DoubleLevel = .16, ShakerLevel = .05, KickLevel = .3,
+                        BassPattern = new[] { (0.0, 0, 1.0), (0.5, 12, .45), (1.0, 7, .75), (1.5, 12, .45), (2.0, 0, .9), (2.5, 12, .45), (3.0, 7, .75), (3.5, 12, .5) },
+                        ArpLevel = 0, StabLevel = .085, DoubleLevel = .12, ShakerLevel = .06, KickLevel = .36, ClapLevel = .13,
                         Melody = Melody(
                             "0:1:76 1:.5:79 1.5:.5:76 2:1:72 3:1:74",
                             "0:1.5:76 1.5:.5:72 2:2:69",
