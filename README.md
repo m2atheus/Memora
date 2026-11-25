@@ -5,7 +5,7 @@
   <h1>Memória em Equipe</h1>
 
   <p><strong>Uma equipe. Muitas descobertas.</strong></p>
-  <p>Jogo educativo de tabuleiro e memória para crianças de 7 a 12 anos, jogado no mesmo computador: sozinho ou com até seis participantes.</p>
+  <p>Jogo educativo de tabuleiro e memória para crianças de 7 a 12 anos, jogado em um mesmo tablet ou celular Android: sozinho ou com até seis participantes.</p>
 
   <!-- Os badges de licença e testes são informativos; não representam CI ou licença já publicados. -->
   <p>
@@ -19,7 +19,7 @@
       <img src="https://img.shields.io/badge/C%23-scripts-512BD4?logo=csharp&amp;logoColor=white" alt="C#">
     </a>
     <a href="#jogar" title="Plataforma inicial">
-      <img src="https://img.shields.io/badge/plataforma-Windows-0078D6?logo=windows&amp;logoColor=white" alt="Plataforma Windows">
+      <img src="https://img.shields.io/badge/plataforma-Android-3DDC84?logo=android&amp;logoColor=white" alt="Plataforma Android">
     </a>
     <a href="#validacao" title="Como executar os testes; CI ainda não configurada">
       <img src="https://img.shields.io/badge/testes-EditMode%20(local)-lightgrey" alt="Testes EditMode executados localmente">
@@ -47,7 +47,7 @@
 
 Jogos de memória são ótimos para a sala de aula: treinam atenção, vocabulário e associação de ideias. Mas costumam ser pensados para **uma criança por vez**, e o erro costuma ser tratado como derrota.
 
-Em uma turma, o desafio é outro. É preciso que várias crianças joguem **no mesmo computador** sem confusão sobre de quem é a vez. Também é preciso que quem erra possa continuar e que o conteúdo cresça junto com elas: dos pares iguais às relações lógicas e às perguntas de ciências. Uma aula também acaba antes do jogo, então a partida precisa ser **salva e retomada exatamente de onde parou**.
+Em uma turma, o desafio é outro. É preciso que várias crianças joguem **no mesmo aparelho**, passando o tablet de mão em mão, sem confusão sobre de quem é a vez. Também é preciso que quem erra possa continuar e que o conteúdo cresça junto com elas: dos pares iguais às relações lógicas e às perguntas de ciências. Uma aula também acaba antes do jogo, então a partida precisa ser **salva e retomada exatamente de onde parou**.
 
 O Memória em Equipe responde a isso com:
 
@@ -105,7 +105,7 @@ Docs/                Documentação complementar e imagens deste README
   - [Pré-requisitos](#pre-requisitos)
   - [Abrir o projeto](#abrir-o-projeto)
   - [Jogar no Editor](#jogar)
-  - [Gerar o executável](#gerar-o-executavel)
+  - [Gerar o aplicativo Android](#gerar-o-aplicativo)
   - [Validação e documentação](#validacao)
 - [Como jogar](#como-jogar)
 - [Regras do jogo](#regras)
@@ -119,8 +119,9 @@ Docs/                Documentação complementar e imagens deste README
 
 ### Pré-requisitos
 
-- **Unity Hub** com o Editor **Unity 6000.6.8f1** e o módulo **Windows Build Support**.
-- Windows 10 ou 11, a plataforma inicial do jogo.
+- **Unity Hub** com o Editor **Unity 6000.6.8f1** e o módulo **Android Build Support**, incluindo **OpenJDK** e **Android SDK & NDK Tools** (marque os três ao instalar o módulo pelo Hub).
+- Um aparelho **Android 8.0 ou superior**, a versão mínima configurada no projeto, com a depuração USB ativada, para testar no dispositivo. Tablets são o formato recomendado para jogar em grupo.
+- Computador de desenvolvimento com Windows: os comandos desta página usam PowerShell.
 - Alguns gigabytes livres para a pasta `Library/`, que o Unity gera na primeira abertura (cerca de 2 GB hoje).
 - Opcional: Visual Studio ou Rider para editar os scripts.
 
@@ -161,15 +162,34 @@ flowchart LR
 
 O botão redondo com o alto-falante, no canto do menu e no cabeçalho da pausa, liga e desliga o som. A escolha fica guardada para a próxima vez.
 
-<a id="gerar-o-executavel"></a>
+<a id="gerar-o-aplicativo"></a>
 
-### Gerar o executável
+### Gerar o aplicativo Android
 
-1. Abra **File → Build Profiles** e selecione **Windows**.
-2. Confira a lista de cenas. `InstitutionalSplash` deve ser a primeira, seguida de `MainMenu`, `GameSetup` e `BoardGameplay`. `GameplayPrototype` e `SampleScene` são cenas legadas e não fazem parte do caminho atual do jogo.
-3. Clique em **Build** e escolha uma pasta fora do repositório.
+**1. Mude a plataforma.** Abra **File → Build Profiles**, selecione **Android** e clique em **Switch Platform**. Na primeira vez, o Unity reimporta os recursos para Android, o que leva alguns minutos.
 
-O save e os recordes ficam na pasta de dados do usuário que o Unity define para o jogo (`Application.persistentDataPath`). No Windows, ela é `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Memora\`, com os arquivos `memora-save.json` e `memora-records.json`. Apagar esses arquivos recomeça o jogo do zero.
+**2. Ajuste o Player Settings** (botão **Player Settings** na mesma janela):
+
+- **Package Name:** defina o identificador do aplicativo, por exemplo `br.edu.suainstituicao.memora`. Ele ainda não foi configurado para Android neste projeto.
+- **Default Orientation:** escolha **Landscape Left** ou **Auto Rotation** com apenas as duas opções *Landscape* marcadas. A interface é desenhada na horizontal, e hoje o projeto ainda permite girar para retrato.
+- **Minimum API Level:** o projeto já usa **API 26 (Android 8.0)**, com **IL2CPP** e **ARM64**.
+
+**3. Confira a lista de cenas.** `InstitutionalSplash` deve ser a primeira, seguida de `MainMenu`, `GameSetup` e `BoardGameplay`. `GameplayPrototype` e `SampleScene` são cenas legadas e não fazem parte do caminho atual do jogo.
+
+**4. Gere o aplicativo.**
+
+- **Build And Run**, com o aparelho conectado por USB, instala e abre o jogo direto no Android.
+- **Build** gera um arquivo `.apk` para instalar manualmente. Salve-o fora do repositório.
+- Para publicar na Google Play, marque **Build App Bundle (Google Play)** e configure uma chave de assinatura em **Publishing Settings**.
+
+O save e os recordes ficam na pasta de dados do aplicativo (`Application.persistentDataPath`), nos arquivos `memora-save.json` e `memora-records.json`:
+
+| Onde | Pasta |
+| --- | --- |
+| Aparelho Android | `Android/data/<Package Name>/files/`. Desinstalar o aplicativo apaga os dados. |
+| Editor no Windows | `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Memora\` |
+
+Apagar esses arquivos recomeça o jogo do zero.
 
 <a id="validacao"></a>
 
@@ -251,7 +271,7 @@ Documentação complementar:
 
 | Regra | Comportamento |
 | --- | --- |
-| **Participantes** | De 1 a 6 no mesmo computador. Nomes são opcionais, e cada personagem pertence a um único participante. Ao reduzir e voltar a aumentar a quantidade, quem é adicionado de novo recupera o nome e a peça, se ela ainda estiver livre. |
+| **Participantes** | De 1 a 6 no mesmo aparelho, cada um jogando na sua vez. Nomes são opcionais, e cada personagem pertence a um único participante. Ao reduzir e voltar a aumentar a quantidade, quem é adicionado de novo recupera o nome e a peça, se ela ainda estiver livre. |
 | **Trilha e fases** | Quinze casas, cada uma com um desafio. **Casas 1 a 5:** pares de cartas iguais, com 110 ilustrações em sete temas (natureza, alimentos, corpo, escola…). **Casas 6 a 10:** *Memória das Conexões*, que forma pares de cartas diferentes que combinam (chave e fechadura, copo e suco), com 53 pares e uma explicação ao final. **Casas 11 a 15:** *Perguntas e Respostas*, que junta cada pergunta à carta com a sua resposta, com 80 perguntas sobre temas como fotossíntese, rotação da Terra e reciclagem. Ninguém recebe o mesmo par de conexão ou a mesma pergunta duas vezes enquanto o banco tiver novidades. |
 | **Dificuldade** | Escolhida uma vez por partida e igual para todos. Ela muda apenas a quantidade de cartas por fase: **Fácil** tem 10, 10 e 10; **Médio** tem 10, 14 e 18; **Difícil** tem 18, 20 e 24. Todo desafio tem 2 cartas que não formam par: duas vazias, ou uma vazia e uma especial. |
 | **Turnos** | Par encontrado: a vez continua. Par errado: as cartas voltam para baixo e a vez passa para o próximo participante que ainda não chegou. Errar não tira pontos nem elimina ninguém. Sozinho, o jogador apenas tenta de novo. |

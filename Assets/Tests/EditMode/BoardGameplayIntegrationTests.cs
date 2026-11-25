@@ -63,8 +63,8 @@ namespace Memora.Tests
                 Assert.That(selection.Choose("red"), Is.False, "An occupied piece must be rejected even programmatically.");
                 Assert.That(selection.Choose("purple"), Is.True);
                 Button("ChoosePiece2").onClick.Invoke(); Assert.That(selection.Choose("orange"), Is.True);
-                AssertCountMessage("2 jogadores no mesmo computador.");
-                for (int i = 2; i < 6; i++) { Button("PlayerCountOption_" + (i + 1)).onClick.Invoke(); AssertCountMessage((i + 1) + " jogadores no mesmo computador."); }
+                AssertCountMessage("2 jogadores no mesmo dispositivo.");
+                for (int i = 2; i < 6; i++) { Button("PlayerCountOption_" + (i + 1)).onClick.Invoke(); AssertCountMessage((i + 1) + " jogadores no mesmo dispositivo."); }
                 string[] all = selection.ReadSelections().ToArray();
                 Button("PlayerCountOption_2").onClick.Invoke();
                 Assert.That(selection.ReadSelections(), Is.EqualTo(new[] { "purple", "orange" }));

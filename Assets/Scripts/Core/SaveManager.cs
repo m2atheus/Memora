@@ -71,7 +71,7 @@ namespace Memora.Core
             }
             catch (Exception exception) when (IsFileError(exception))
             {
-                return new SaveLoadResult(SaveStatus.Unavailable, null, "Não foi possível acessar o progresso salvo neste computador.");
+                return new SaveLoadResult(SaveStatus.Unavailable, null, "Não foi possível acessar o progresso salvo neste dispositivo.");
             }
         }
 

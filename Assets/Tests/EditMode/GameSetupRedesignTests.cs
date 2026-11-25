@@ -63,7 +63,7 @@ namespace Memora.Tests
                 Button("PlayerCountOption_" + count).onClick.Invoke();
                 yield return new WaitForSecondsRealtime(.6f);
                 Assert.That(view.PlayerCount, Is.EqualTo(count));
-                Assert.That(view.PlayerCountMessage, Is.EqualTo(count == 1 ? "Você vai jogar sozinho." : count + " jogadores no mesmo computador."));
+                Assert.That(view.PlayerCountMessage, Is.EqualTo(count == 1 ? "Você vai jogar sozinho." : count + " jogadores no mesmo dispositivo."));
                 Assert.That(view.VisiblePlayerCards, Is.EqualTo(count), "Only the cards of the players that play.");
                 Assert.That(Inputs().Count(input => input.transform.parent.gameObject.activeInHierarchy), Is.EqualTo(count));
                 AssertSelectedCount(count);

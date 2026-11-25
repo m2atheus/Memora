@@ -27,7 +27,7 @@ namespace Memora.Views
         private bool busy;
 
         public int PlayerCount => playerCount;
-        /// <summary>The line under the player-count buttons ("Você vai jogar sozinho.", "3 jogadores no mesmo computador.").</summary>
+        /// <summary>The line under the player-count buttons ("Você vai jogar sozinho.", "3 jogadores no mesmo dispositivo.").</summary>
         public string PlayerCountMessage => countLabel != null ? countLabel.text : string.Empty;
         public event Action StartRequested;
         public event Action BackRequested;
@@ -66,8 +66,11 @@ namespace Memora.Views
             Refresh();
         }
 
-        /// <summary>"Você vai jogar sozinho." for one player, "N jogadores no mesmo computador." otherwise.</summary>
-        public static string CountMessage(int count) => count <= 1 ? "Você vai jogar sozinho." : count + " jogadores no mesmo computador.";
+        /// <summary>
+        /// "Você vai jogar sozinho." for one player, "N jogadores no mesmo dispositivo." otherwise ("dispositivo": the
+        /// game runs on tablets and phones and may reach other platforms).
+        /// </summary>
+        public static string CountMessage(int count) => count <= 1 ? "Você vai jogar sozinho." : count + " jogadores no mesmo dispositivo.";
 
         private void Refresh()
         {
