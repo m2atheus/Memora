@@ -6,6 +6,7 @@
 /[Uu]ser[Ss]ettings/
 /[Bb]uild/
 /[Bb]uilds/
+/BuildTools/
 /.vs/
 
 # Projetos de IDE gerados pelo Editor.
