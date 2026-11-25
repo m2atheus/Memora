@@ -52,8 +52,8 @@ namespace Memora.Audio
             {
                 case Sfx.UiHover: return .2f;
                 case Sfx.UiClick: case Sfx.UiBack: return .5f;
-                case Sfx.CardFlip: return .55f;
-                case Sfx.CardFlipBack: return .4f;
+                case Sfx.CardFlip: return .45f;
+                case Sfx.CardFlipBack: return .36f;
                 case Sfx.CardDeal: return .42f;
                 case Sfx.PairMissed: case Sfx.Pause: case Sfx.Resume: case Sfx.Withdraw: case Sfx.EmptyCard: return .5f;
                 case Sfx.PieceLand: return .5f;
@@ -102,13 +102,14 @@ namespace Memora.Audio
                         t.Add(i * .042 + rng.Next() * .006, .08, Swish(t.Rate, rng, 2600 + 500 * rng.Next(), 3400, .004, .018, .9 - i * .05));
                     break;
                 case Sfx.CardFlip:
-                    t.Add(0, .12, Swish(t.Rate, rng, 1300, 4300, .004, .035, 1));
-                    t.Add(.052, .04, Tone(t.Rate, 2350, .32, .006));
-                    t.Add(.05, .1, Tone(t.Rate, 190, .3, .022));
+                    // A soft, warm "fwup" of thick card (no bright hiss, no high tick) landing with a gentle tap.
+                    t.Add(0, .14, SoftSwish(t.Rate, rng, 650, 1500, .01, .04, 1));
+                    t.Add(.055, .1, Tone(t.Rate, 420, .16, .012));
+                    t.Add(.05, .12, Tone(t.Rate, 165, .45, .03));
                     break;
                 case Sfx.CardFlipBack:
-                    t.Add(0, .11, Swish(t.Rate, rng, 3600, 1300, .004, .03, 1));
-                    t.Add(.045, .1, Tone(t.Rate, 170, .3, .02));
+                    t.Add(0, .13, SoftSwish(t.Rate, rng, 1300, 600, .01, .035, 1));
+                    t.Add(.045, .12, Tone(t.Rate, 150, .45, .028));
                     break;
                 case Sfx.PairFound:
                     t.Add(0, .9, Marimba(t.Rate, Frequency(72), .9, .9));
@@ -249,8 +250,8 @@ namespace Memora.Audio
                 case Sfx.Select: return .5;
                 case Sfx.PiecePick: return .7;
                 case Sfx.CardDeal: return .45;
-                case Sfx.CardFlip: return .16;
-                case Sfx.CardFlipBack: return .15;
+                case Sfx.CardFlip: return .18;
+                case Sfx.CardFlipBack: return .17;
                 case Sfx.PairFound: return 1;
                 case Sfx.PairMissed: return .95;
                 case Sfx.ChallengeComplete: return 1.6;
@@ -611,6 +612,25 @@ namespace Memora.Audio
                 filter.BandPass(from + (to - from) * k, 1.1, rate);
                 double env = Attack(t, attack) * Math.Exp(-Math.Max(0, t - attack) / tau);
                 return amp * 2.2 * env * filter.Process(rng.Next());
+            };
+        }
+
+        /// <summary>
+        /// Muffled swish for the cards turning in play: a wide, low band of noise, then a low-pass at 1.8 kHz so
+        /// nothing bright or sharp is left.
+        /// </summary>
+        private static Func<double, double> SoftSwish(int rate, Rng rng, double from, double to, double attack, double tau, double amp)
+        {
+            var band = new Biquad();
+            var soft = new Biquad();
+            soft.LowPass(1800, .7, rate);
+            double span = attack + tau * 2;
+            return t =>
+            {
+                double k = Math.Min(1, t / span);
+                band.BandPass(from + (to - from) * k, .75, rate);
+                double env = Smooth(Attack(t, attack)) * Math.Exp(-Math.Max(0, t - attack) / tau);
+                return amp * 2.4 * env * soft.Process(band.Process(rng.Next()));
             };
         }
 
