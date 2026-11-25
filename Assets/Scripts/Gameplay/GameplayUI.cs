@@ -222,6 +222,8 @@ namespace Memora.Gameplay
             // A real pause: the challenge behind steps out of focus (state kept) instead of stacking under the card.
             if (challengeModal != null) challengeModal.SetSuspended(paused);
             if (ambience != null) ambience.enabled = !paused;
+            // The music steps back while the pause card is open.
+            Memora.Audio.MemoraAudio.SetDucked(paused);
         }
 
         public void SetChallengeFeedback(string text)
@@ -267,6 +269,8 @@ namespace Memora.Gameplay
             turnBanner.transform.SetAsLastSibling();
             turnBanner.gameObject.SetActive(true);
             FadeBanner(true);
+            // A friendly two-note chime: someone's turn begins (or goes on).
+            Memora.Audio.MemoraAudio.Play(Memora.Audio.Sfx.TurnChange);
         }
         public void HideTurnBanner()
         {

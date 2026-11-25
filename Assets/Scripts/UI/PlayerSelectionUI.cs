@@ -21,6 +21,11 @@ namespace Memora.UI
         [SerializeField] private TMP_Text[] availability;
         [SerializeField] private Outline[] selectedOutlines;
         private readonly PieceSelection selection = new PieceSelection();
+        /// <summary>
+        /// Last piece of each slot, kept when the slot is removed: if the player is added back and that piece is
+        /// still free, it is restored (exclusivity is still decided by <see cref="PieceSelection"/>).
+        /// </summary>
+        private readonly string[] remembered = new string[PlayerManager.MaximumPlayers];
         private int editingPlayer;
         private bool bound;
         public PieceSelection Selection => selection;
@@ -52,10 +57,20 @@ namespace Memora.UI
         private void OnDisable() { if (view != null) view.PlayerCountChanged -= OnCountChanged; Close(); }
         private void OnCountChanged(int count)
         {
-            selection.SetPlayerCount(count);
-            for (int i = 0; i < count; i++) playerPortraits[i].sprite = catalog.GetSprite(selection.Selected[i]);
+            // Players added back get their previous piece when nobody else has it.
+            selection.SetPlayerCount(count, slot => slot < remembered.Length ? remembered[slot] : null);
+            for (int i = 0; i < count; i++) Show(i);
             if (IsPickerOpen && editingPlayer >= count) Close();
             else if (IsPickerOpen) RefreshChoices();
+        }
+
+        /// <summary>Portrait and card colours of player <paramref name="player"/> from the current selection.</summary>
+        private void Show(int player)
+        {
+            string character = selection.Selected[player];
+            remembered[player] = character;
+            playerPortraits[player].sprite = catalog.GetSprite(character);
+            view.SetPlayerCharacter(player, character);
         }
         public void Open(int player)
         {
@@ -68,7 +83,8 @@ namespace Memora.UI
         public bool Choose(string character)
         {
             if (!IsPickerOpen || !selection.TrySelect(editingPlayer, character)) return false;
-            playerPortraits[editingPlayer].sprite = catalog.GetSprite(character);
+            Memora.Audio.MemoraAudio.Play(Memora.Audio.Sfx.PiecePick);
+            Show(editingPlayer);
             Close();
             return true;
         }

@@ -63,14 +63,14 @@ namespace Memora.Tests
                 Assert.That(selection.Choose("red"), Is.False, "An occupied piece must be rejected even programmatically.");
                 Assert.That(selection.Choose("purple"), Is.True);
                 Button("ChoosePiece2").onClick.Invoke(); Assert.That(selection.Choose("orange"), Is.True);
-                AssertCountPill("2 jogadores");
-                for (int i = 2; i < 6; i++) { Button("MorePlayersButton").onClick.Invoke(); AssertCountPill((i + 1) + " jogadores"); }
+                AssertCountMessage("2 jogadores no mesmo computador.");
+                for (int i = 2; i < 6; i++) { Button("PlayerCountOption_" + (i + 1)).onClick.Invoke(); AssertCountMessage((i + 1) + " jogadores no mesmo computador."); }
                 string[] all = selection.ReadSelections().ToArray();
-                for (int i = 6; i > 2; i--) Button("FewerPlayersButton").onClick.Invoke();
+                Button("PlayerCountOption_2").onClick.Invoke();
                 Assert.That(selection.ReadSelections(), Is.EqualTo(new[] { "purple", "orange" }));
                 Assert.That(selection.Selection.OwnerOf(all[5]), Is.EqualTo(-1));
-                if (count == 1) { Button("FewerPlayersButton").onClick.Invoke(); AssertCountPill("1 jogador"); }
-                for (int i = 2; i < count; i++) Button("MorePlayersButton").onClick.Invoke();
+                if (count == 1) { Button("PlayerCountOption_1").onClick.Invoke(); AssertCountMessage("Você vai jogar sozinho."); }
+                if (count > 2) Button("PlayerCountOption_" + count).onClick.Invoke();
                 Assert.That(setup.PlayerCount, Is.EqualTo(count));
                 Assert.That(selection.ReadSelections().Distinct().Count(), Is.EqualTo(count));
                 var inputs = Root().GetComponentsInChildren<TMP_InputField>(true).OrderBy(item => item.name).ToArray();
@@ -82,7 +82,7 @@ namespace Memora.Tests
                 Assert.That(setup.DifficultyOptionCount, Is.EqualTo(3), "Fácil, Médio and Difícil are offered.");
                 Button("DifficultyOption_" + difficulty).onClick.Invoke();
                 Assert.That(setup.Difficulty, Is.EqualTo(difficulty));
-                yield return null;
+                yield return new WaitForSecondsRealtime(.6f); // selection and card motions settle
                 AssertDifficultySelector(difficulty, count);
                 BoardGameplayPreview.CaptureCurrent("setup-" + count);
                 Button("ChoosePiece1").onClick.Invoke();
@@ -1044,26 +1044,24 @@ namespace Memora.Tests
         }
 
         /// <summary>
-        /// "Preparar partida" counter: the text (singular or plural) sits on one line inside its pill with padding on
-        /// both sides, at a readable size, and the pill never touches the "–"/"+" buttons.
+        /// "Preparar partida" count line: the sentence about who plays sits on one line inside its pill, centred, with
+        /// padding on both sides and at a readable size.
         /// </summary>
-        private static void AssertCountPill(string expected)
+        private static void AssertCountMessage(string expected)
         {
             TMP_Text label = Root().GetComponentsInChildren<TMP_Text>(true).First(item => item.name == "PlayerCount");
             Assert.That(label.text, Is.EqualTo(expected));
             Canvas.ForceUpdateCanvases();
             label.ForceMeshUpdate();
-            Rect pill = ScreenRect(Find("CountPill"));
-            float unit = pill.height / 72f; // canvas units -> screen pixels (the pill is 72 units tall)
+            Rect pill = ScreenRect(Find("CountInfo"));
+            float unit = pill.height / 48f; // canvas units -> screen pixels (the pill is 48 units tall)
             Bounds bounds = label.textBounds;
             Vector3 min = label.transform.TransformPoint(bounds.min), max = label.transform.TransformPoint(bounds.max);
             Assert.That(label.textInfo.lineCount, Is.EqualTo(1), expected + " stays on one line.");
-            Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(33.5f), expected + " keeps a readable size.");
+            Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(18f), expected + " keeps a readable size.");
             Assert.That(min.x - pill.xMin, Is.GreaterThanOrEqualTo(16f * unit), expected + ": padding on the left.");
             Assert.That(pill.xMax - max.x, Is.GreaterThanOrEqualTo(16f * unit), expected + ": padding on the right.");
             Assert.That(Mathf.Abs((min.x + max.x) * .5f - pill.center.x), Is.LessThan(3f * unit), expected + " stays centred.");
-            foreach (string button in new[] { "FewerPlayersButton", "MorePlayersButton" })
-                Assert.That(pill.Overlaps(ScreenRect((RectTransform)Button(button).transform)), Is.False, "The pill never covers " + button + ".");
         }
 
         private static void AssertGrid(MemoryChallenge challenge, int columns, int rows, float minScale = 1f)
@@ -1074,22 +1072,22 @@ namespace Memora.Tests
         }
 
         /// <summary>
-        /// "Preparar partida": the three difficulty options sit inside the "Quantos vão jogar?" card, below the counter,
-        /// one under the other without overlapping; each title and description stays on one line inside its card;
-        /// only the chosen one is highlighted; and the panel (with 1 to 6 name fields) stays on screen.
+        /// "Preparar partida": the three difficulty cards sit inside the "Dificuldade" section, below "Quantos vão
+        /// jogar?", one under the other without overlapping; each title and description stays on one line inside its
+        /// card; only the chosen one shows the check; and the panel (with 1 to 6 player cards) stays on screen.
         /// </summary>
         private static void AssertDifficultySelector(GameDifficulty selected, int count)
         {
             Canvas.ForceUpdateCanvases();
-            Rect column = ScreenRect(Find("QuantityColumn"));
-            Rect counter = ScreenRect(Find("PlayerCountControls"));
+            Rect column = ScreenRect(Find("DifficultyColumn"));
+            Rect counter = ScreenRect(Find("QuantityColumn"));
             Rect previous = default;
             foreach (GameDifficulty value in GameDifficulties.Selectable)
             {
                 var card = (RectTransform)Button("DifficultyOption_" + value).transform;
                 Rect rect = ScreenRect(card);
-                Assert.That(column.Contains(rect.min) && column.Contains(rect.max), Is.True, value + " stays inside the quantity card.");
-                Assert.That(rect.yMax, Is.LessThanOrEqualTo(counter.yMin + .5f), value + " sits below the counter.");
+                Assert.That(column.Contains(rect.min) && column.Contains(rect.max), Is.True, value + " stays inside the difficulty section.");
+                Assert.That(rect.yMax, Is.LessThanOrEqualTo(counter.yMin + .5f), value + " sits below the player count.");
                 if (previous != default) Assert.That(rect.Overlaps(previous), Is.False, "Options never overlap.");
                 previous = rect;
                 foreach (TMP_Text label in card.GetComponentsInChildren<TMP_Text>())
@@ -1101,7 +1099,7 @@ namespace Memora.Tests
                     Assert.That(min.x >= rect.xMin && max.x <= rect.xMax, Is.True, label.text + " fits its card.");
                     Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(17f), label.text + " keeps a readable size.");
                 }
-                Assert.That(card.Find("Radio/Dot").GetComponent<Image>().enabled, Is.EqualTo(value == selected), "Only the chosen option is marked.");
+                Assert.That(card.Find("Visual/Check").gameObject.activeSelf, Is.EqualTo(value == selected), "Only the chosen option is marked.");
             }
             Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
             Rect panel = ScreenRect(Find("SetupPanel"));

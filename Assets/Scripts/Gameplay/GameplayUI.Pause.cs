@@ -331,7 +331,16 @@ namespace Memora.Gameplay
             float sparkX = groupWidth * .5f + sparkGap + PauseSparkSize * .5f;
             Decoration("SparkLeft", header, spark, new Vector2(.5f, 1f), new Vector2(-sparkX, centerY), PauseSparkSize, false, Color.white);
             Decoration("SparkRight", header, spark, new Vector2(.5f, 1f), new Vector2(sparkX, centerY), PauseSparkSize, true, Color.white);
+
+            // "Som" (on/off) on the right of the band, between the spark and the corner glint.
+            Memora.Audio.SoundToggle sound = Memora.Audio.SoundToggle.Create(header, PauseSoundSize);
+            var soundRect = (RectTransform)sound.transform;
+            soundRect.anchorMin = soundRect.anchorMax = new Vector2(.5f, 1f);
+            soundRect.anchoredPosition = new Vector2(Mathf.Max(sparkX + PauseSparkSize * .5f + 10f + PauseSoundSize * .5f, PauseSoundX), centerY);
         }
+
+        /// <summary>Speaker button in the pause header (centre x from the header's middle, size).</summary>
+        private const float PauseSoundX = 214f, PauseSoundSize = 54f;
 
         /// <summary>
         /// Player capsule in a pale tint of the piece colour (edge, fill and divider set in <see cref="SetPausePlayer"/>):

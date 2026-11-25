@@ -177,6 +177,8 @@ namespace Memora.Gameplay
             arrivalPortrait.enabled = arrivalPortrait.sprite != null;
             SetMedal(arrivalMedal, placement, false);
             arrivalModal.Show();
+            // A little fanfare for the player who reached the arrival.
+            Memora.Audio.MemoraAudio.Play(Memora.Audio.Sfx.Arrival);
             if (arrivalMotion != null) StopCoroutine(arrivalMotion);
             if (isActiveAndEnabled) arrivalMotion = StartCoroutine(AnimateArrival(placement));
         }

@@ -7,20 +7,14 @@ using UnityEngine.UI;
 namespace Memora.Views
 {
     /// <summary>
-    /// One-time restyle of the existing "Preparar partida" layout. The layout groups, inputs, counter and the
-    /// character picker keep working as before; only presentation changes. With the approved artwork
-    /// (MenuPanelArt) the screen uses the same components as the "Vamos jogar?" panel through MemoraPanelStyle:
-    /// blue-header / cream frame, white inner cards, blue round buttons, green "Iniciar" and blue "Voltar".
+    /// One-time presentation of "Preparar partida". With the approved artwork (MenuPanelArt) the screen is rebuilt in
+    /// the illustrated layout of GameSetupView.Redesign.cs (same objects and references, new arrangement); without it
+    /// the previous look below is kept. The character picker uses the shared frame in both cases.
     /// </summary>
     public sealed partial class GameSetupView
     {
         // From the panel's top edge to the body: covers the heading and the description (padding 32 + 102).
         private const float TitleBand = 150f;
-        /// <summary>The approved frame at 77%: a 143-unit header, so six players still fit in 16:9.</summary>
-        private const float SetupScale = .77f;
-        private const float RowHeight = 60f, BadgeSize = 44f, CounterSize = 80f;
-        private static readonly Vector2 PieceButtonSize = new Vector2(88f, 60f);
-        private static readonly Vector2 StartSize = new Vector2(340f, 88f), BackSize = new Vector2(280f, 84f);
         /// <summary>Character picker: same frame at 80%, tall enough for the hint, two rows of pieces and "Fechar".</summary>
         private static readonly Vector2 PickerSize = new Vector2(1080f, 830f);
         private const float PickerScale = .8f;
@@ -36,197 +30,15 @@ namespace Memora.Views
                 : panel.TryGetComponent(out Image panelImage) ? panelImage.sprite : null;
             TMP_FontAsset font = theme.bodyFont != null ? theme.bodyFont : countLabel.font;
 
-            // Same slow, whole clouds as the main menu, behind the content.
+            // Same slow, whole clouds as the main menu, behind the content (the animated background is kept).
             Transform content = panel.parent;
             var ambience = UISkin.NewRect("Ambience", canvas.transform, Vector2.zero, Vector2.zero);
             ambience.anchorMin = Vector2.zero; ambience.anchorMax = Vector2.one;
             ambience.SetSiblingIndex(content.GetSiblingIndex());
             ambience.gameObject.AddComponent<AmbientDecor>().Build(theme, null);
 
-            // ---- Frame: blue header with the title and its sparkles, cream body, blue 3D edge. ----
-            MemoraPanelStyle.Frame(panel, art, SetupScale);
-            float header = MemoraPanelStyle.HeaderHeight(art, SetupScale);
-            if (panel.TryGetComponent(out VerticalLayoutGroup panelLayout))
-            {
-                panelLayout.spacing = 16f;
-                panelLayout.padding = new RectOffset(52, 52, Mathf.RoundToInt(header + 14f), 34);
-            }
-            TMP_Text heading = FindText("Heading");
-            if (heading != null) MemoraPanelStyle.HeaderTitle(heading, panel, art, SetupScale, font, 56f, 640f);
-            TMP_Text description = FindText("Description");
-            if (description != null)
-            {
-                UISkin.Style(description, font, 25f, MemoraPanelStyle.SoftInk, TextAlignmentOptions.Center);
-                if (description.transform.parent.TryGetComponent(out VerticalLayoutGroup headerLayout)) headerLayout.childAlignment = TextAnchor.MiddleCenter;
-            }
-
-            // ---- Sections: white cards on the cream body, navy headings, both as tall as the row. ----
-            RectTransform sections = Find("SetupContentRow");
-            if (sections != null && sections.TryGetComponent(out HorizontalLayoutGroup sectionsLayout))
-            {
-                sectionsLayout.childControlHeight = true;
-                sectionsLayout.childForceExpandHeight = true;
-            }
-            foreach (string name in new[] { "QuantityColumn", "MembersColumn" })
-            {
-                RectTransform section = Find(name);
-                if (section != null && section.TryGetComponent(out Image sectionImage)) MemoraPanelStyle.InnerCard(sectionImage, rounded);
-            }
-            foreach (string name in new[] { "TeamHeading", "NamesHeading" })
-            {
-                TMP_Text sectionHeading = FindText(name);
-                if (sectionHeading == null) continue;
-                UISkin.Style(sectionHeading, font, 31f, MemoraPanelStyle.Navy, TextAlignmentOptions.MidlineLeft);
-                sectionHeading.fontStyle = FontStyles.Bold;
-            }
-            TMP_Text teamHint = FindText("TeamHint");
-            if (teamHint != null) UISkin.Style(teamHint, font, 23f, MemoraPanelStyle.SoftInk, TextAlignmentOptions.MidlineLeft);
-
-            // ---- Player count: blue round "-" and "+" (the "Continuar" capsule), the count on a soft field. ----
-            foreach (Button counter in new[] { fewerButton, moreButton })
-            {
-                Image image = counter.GetComponent<Image>();
-                MemoraPanelStyle.Round(image, art.continueButton, CounterSize);
-                MemoraPanelStyle.Interaction(counter, image);
-                TMP_Text symbol = counter.GetComponentInChildren<TMP_Text>(true);
-                if (symbol == null) continue;
-                // An en dash has the same weight as the "+" (a hyphen looks tiny next to it).
-                if (symbol.text.Trim() == "-") symbol.text = "–";
-                UISkin.Place(symbol.rectTransform, counter.transform, new Vector2(0f, 3f), new Vector2(CounterSize, CounterSize));
-                MemoraPanelStyle.ArtLabel(symbol, font, 54f, 44f, Color.white, MemoraPanelStyle.BlueOutline, .26f);
-                MemoraPanelStyle.Underlay(symbol, Color.Lerp(MemoraPanelStyle.BlueOutline, Color.black, .25f));
-            }
-            var counterRow = (RectTransform)countLabel.transform.parent;
-            Image pill = UISkin.Panel("CountPill", counterRow, rounded, Vector2.zero, new Vector2(260f, 72f), MemoraPanelStyle.FieldFocus);
-            pill.pixelsPerUnitMultiplier = 32f / 36f;
-            MemoraPanelStyle.Ignore(pill.gameObject);
-            pill.rectTransform.SetAsFirstSibling();
-            MemoraPanelStyle.Border(pill, MemoraPanelStyle.SoftBorder, 2f);
-            UISkin.Style(countLabel, font, 40f, MemoraPanelStyle.Navy, TextAlignmentOptions.Center);
-            countLabel.fontStyle = FontStyles.Bold;
-            countPill = pill;
-            // ---- Difficulty: three rounded options in the free space under the counter (shared by the whole team).
-            // This space used to centre the counter; the options now fill it, so the panel keeps its six-player
-            // height and the team list keeps all of its room. ----
-            BuildDifficultySelector(rounded, font, ApprovedDifficultyPalette(), MemoraPanelStyle.Navy, 30f);
-            LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
-            FitCountPill();
-
-            // ---- Team rows: blue number badge, rounded field, larger piece button with a "+" badge. ----
-            foreach (TMP_InputField input in nameInputs) StyleRow(input, art, rounded, font);
-
-            // ---- Actions: "Voltar" secondary (blue), "Iniciar" primary (green with the play icon). ----
-            MemoraPanelStyle.CapsuleButton(backButton, art.continueButton, null, BackSize, font, 40f, Color.white, MemoraPanelStyle.BlueOutline);
-            MemoraPanelStyle.CapsuleButton(startButton, art.newGameButton, art.playIcon, StartSize, font, 44f, Color.white, MemoraPanelStyle.GreenOutline);
-            if (startButton.transform.parent.TryGetComponent(out LayoutElement actions)) actions.minHeight = actions.preferredHeight = 96f;
-            UISkin.Style(feedbackLabel, font, 22f, MemoraPanelStyle.SoftInk, TextAlignmentOptions.Center);
-
+            ApplyIllustratedSkin(panel, art);
             StylePickerFrame(art, rounded, font);
-        }
-
-        // ---- Player count pill: as wide as the room between "–" and "+" allows, with real inner padding. ----
-        /// <summary>Visual distance between the pill and each round button.</summary>
-        private const float CountPillButtonGap = 14f;
-        /// <summary>Free space between the pill's edges and the text, on each side.</summary>
-        private const float CountPillPadding = 22f;
-        private const float CountPillMinWidth = 260f, CountPillMaxWidth = 300f, CountMinFontSize = 34f;
-        private Image countPill;
-        /// <summary>Label width the pill was last fitted to (the real width only exists after the first layout pass).</summary>
-        private float fittedCountRoom = -1f;
-
-        /// <summary>Re-fits the pill as soon as the layout gives the label its real width (and on any later resize).</summary>
-        private void LateUpdate()
-        {
-            if (countPill != null && Mathf.Abs(countLabel.rectTransform.rect.width - fittedCountRoom) > .5f) FitCountPill();
-        }
-
-        /// <summary>
-        /// Sizes the count pill from the space the layout gives the label (so it never reaches the "–"/"+" buttons)
-        /// and keeps the text inside it with padding on both sides: "1 jogador" up to "6 jogadores" stay on one line
-        /// and away from the edges; the longest ones shrink slightly (never below 34) instead of touching them.
-        /// Safe to call again (the room only exists once the layout has run).
-        /// </summary>
-        private void FitCountPill()
-        {
-            if (countPill == null || countLabel == null) return;
-            var counterRow = (RectTransform)countLabel.transform.parent;
-            float spacing = counterRow.TryGetComponent(out HorizontalLayoutGroup row) ? row.spacing : 0f;
-            float room = countLabel.rectTransform.rect.width;
-            if (room <= 1f) return;
-            fittedCountRoom = room;
-            float width = Mathf.Clamp(room + 2f * (spacing - CountPillButtonGap), CountPillMinWidth, Mathf.Min(CountPillMaxWidth, room + 2f * spacing));
-            countPill.rectTransform.sizeDelta = new Vector2(width, countPill.rectTransform.sizeDelta.y);
-            // The pill is centred on the row; the label may be a little wider than the pill, so its text box is
-            // inset by that difference plus the padding.
-            float inset = Mathf.Max(0f, (room - width) * .5f) + CountPillPadding;
-            countLabel.margin = new Vector4(inset, 0f, inset, 0f);
-            countLabel.textWrappingMode = TextWrappingModes.NoWrap;
-            countLabel.overflowMode = TextOverflowModes.Overflow;
-            countLabel.fontSizeMin = CountMinFontSize;
-        }
-
-        private void StyleRow(TMP_InputField input, MenuPanelArt art, Sprite rounded, TMP_FontAsset font)
-        {
-            var row = (RectTransform)input.transform.parent;
-            if (row.TryGetComponent(out LayoutElement rowSize)) rowSize.minHeight = rowSize.preferredHeight = RowHeight;
-            Transform number = row.Find("Number");
-            if (number != null && number.TryGetComponent(out Image badge))
-            {
-                MemoraPanelStyle.Round(badge, art.continueButton, BadgeSize);
-                if (number.TryGetComponent(out LayoutElement badgeSize))
-                {
-                    badgeSize.minWidth = badgeSize.preferredWidth = BadgeSize;
-                    badgeSize.minHeight = badgeSize.preferredHeight = BadgeSize;
-                }
-                TMP_Text digit = number.GetComponentInChildren<TMP_Text>(true);
-                if (digit != null)
-                {
-                    MemoraPanelStyle.ArtLabel(digit, font, 26f, 20f, Color.white, MemoraPanelStyle.BlueOutline, .22f);
-                    digit.rectTransform.anchoredPosition = new Vector2(0f, 2f);
-                }
-            }
-            if (input.TryGetComponent(out Image field))
-            {
-                field.sprite = rounded; field.type = Image.Type.Sliced; field.color = Color.white;
-                field.pixelsPerUnitMultiplier = 1.6f;
-                MemoraPanelStyle.Border(field, MemoraPanelStyle.SoftBorder, 2f);
-            }
-            if (input.TryGetComponent(out LayoutElement fieldSize)) fieldSize.minHeight = fieldSize.preferredHeight = RowHeight;
-            ColorBlock colors = input.colors;
-            colors.normalColor = Color.white; colors.highlightedColor = new Color(.98f, .99f, 1f);
-            colors.selectedColor = colors.pressedColor = MemoraPanelStyle.FieldFocus;
-            colors.disabledColor = new Color(.85f, .87f, .9f);
-            input.colors = colors;
-            if (input.textComponent != null)
-            {
-                input.textComponent.font = font; input.textComponent.fontSharedMaterial = font.material;
-                input.textComponent.color = MemoraPanelStyle.Navy;
-            }
-            if (input.placeholder is TMP_Text placeholder) placeholder.color = new Color(MemoraPanelStyle.SoftInk.r, MemoraPanelStyle.SoftInk.g, MemoraPanelStyle.SoftInk.b, .75f);
-
-            Button choose = null;
-            foreach (Button candidate in row.GetComponentsInChildren<Button>(true)) if (candidate.name.StartsWith("ChoosePiece")) choose = candidate;
-            if (choose == null || !choose.TryGetComponent(out Image chooseImage)) return;
-            if (choose.TryGetComponent(out LayoutElement chooseSize))
-            {
-                chooseSize.minWidth = chooseSize.preferredWidth = PieceButtonSize.x;
-                chooseSize.minHeight = chooseSize.preferredHeight = PieceButtonSize.y;
-            }
-            chooseImage.sprite = rounded; chooseImage.type = Image.Type.Sliced; chooseImage.color = Color.white;
-            chooseImage.pixelsPerUnitMultiplier = 1.6f;
-            MemoraPanelStyle.Border(chooseImage, MemoraPanelStyle.SoftBorder, 2f);
-            MemoraPanelStyle.Interaction(choose, chooseImage);
-            // Bigger miniature, with the "+" on a small blue badge in the corner.
-            Transform portrait = choose.transform.Find("Portrait");
-            if (portrait != null) UISkin.Place((RectTransform)portrait, choose.transform, new Vector2(-12f, 1f), new Vector2(46f, 56f));
-            Transform hint = choose.transform.Find("ChangeHint");
-            if (hint != null && hint.TryGetComponent(out TMP_Text plus))
-            {
-                Image plusBadge = UISkin.Picture("PlusBadge", choose.transform, null, new Vector2(26f, -13f), new Vector2(28f, 28f));
-                MemoraPanelStyle.Round(plusBadge, art.continueButton, 28f);
-                UISkin.Place(plus.rectTransform, plusBadge.transform, new Vector2(0f, 1f), new Vector2(28f, 28f));
-                MemoraPanelStyle.ArtLabel(plus, font, 24f, 18f, Color.white, MemoraPanelStyle.BlueOutline, .2f);
-            }
         }
 
         /// <summary>

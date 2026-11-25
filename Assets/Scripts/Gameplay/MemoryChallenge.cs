@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Memora.Audio;
 using Memora.Core;
 using Memora.Events;
 using Memora.Levels.Memory;
@@ -537,6 +538,7 @@ namespace Memora.Gameplay
                 case MemoryCardKind.Empty: return TryRevealEmpty(slot);
                 default:
                     if (!Session.TrySelect(sessionOfSlot[slot])) return false;
+                    MemoraAudio.Play(Sfx.CardFlip);
                     // Reading aid ("Perguntas e Respostas"): the first card of an attempt, now face up, can be read larger
                     // in the panel. Only that revealed card's own text: nothing hidden, no hint, no effect on the rules
                     // (the second card is picked as always; its result replaces the reading strip).
@@ -555,6 +557,9 @@ namespace Memora.Gameplay
         {
             if (revealedEmpty.Contains(slot) || !cards[slot].RevealExtra()) return false;
             revealedEmpty.Add(slot);
+            MemoraAudio.Play(Sfx.CardFlip);
+            // A soft "poof" once its empty face shows.
+            MemoraAudio.Play(Sfx.EmptyCard, 0f, 1f, cards[slot].FlipSeconds * .6f);
             FeedbackChanged?.Invoke(EmptyCardFeedback);
             EmptyRevealed?.Invoke(slot);
             return true;
@@ -570,6 +575,9 @@ namespace Memora.Gameplay
             SpecialRevealed = true;
             locked = true;
             specialRemaining = cards[SpecialSlot].FlipSeconds + SpecialRevealHold;
+            MemoraAudio.Play(Sfx.CardFlip);
+            // A magic shimmer as the special face appears.
+            MemoraAudio.Play(Sfx.SpecialReveal, 0f, 1f, cards[SpecialSlot].FlipSeconds * .5f);
             return true;
         }
 
@@ -685,6 +693,7 @@ namespace Memora.Gameplay
                     if (t < 1f) return;
                     // Moving cards travel above the ones that stay.
                     foreach (MemoryCardUI card in shuffleCards) card.transform.SetAsLastSibling();
+                    MemoraAudio.Play(Sfx.Shuffle);
                     NextShuffleStage(ShuffleStage.Move);
                     return;
                 }
@@ -766,6 +775,7 @@ namespace Memora.Gameplay
                     int slot = SlotOf(i);
                     if (Session.Cards[i].IsFaceUp && !Session.Cards[i].IsMatched && slot >= 0 && slot < cards.Length) cards[slot].PlayMismatch();
                 }
+            PlayPairSound(result.IsMatch);
             PairProgress?.Invoke(MatchedPairs, Session.Cards.Count / 2, result.IsMatch);
             if (IsConnectionChallenge)
             {
@@ -800,6 +810,17 @@ namespace Memora.Gameplay
                 ? solo ? "Muito bem! Você encontrou um par!" : "Muito bem! Acertou, continue jogando!"
                 : solo ? "Quase! Guarde onde estão essas cartas e tente de novo." : "Quase! Lembrem juntos onde estão essas cartas.");
         }
+        /// <summary>
+        /// Heard as the second card shows its face: a bright two-note chime that climbs the scale with each pair found
+        /// in this challenge, or a soft "almost" (two gentle notes going down, never a buzzer).
+        /// </summary>
+        private void PlayPairSound(bool match)
+        {
+            float delay = (cards.Length > 0 && cards[0] != null ? cards[0].FlipSeconds : .25f) * .6f;
+            if (match) MemoraAudio.Play(Sfx.PairFound, SoundSynth.MajorDegree(Mathf.Clamp(MatchedPairs - 1, 0, 7)), 1f, delay);
+            else MemoraAudio.Play(Sfx.PairMissed, 0f, 1f, delay + .1f);
+        }
+
         private void Update()
         {
             if (game == null || !game.IsPlaying || Session == null || completionSent) return;
@@ -814,7 +835,12 @@ namespace Memora.Gameplay
             if (resolveRemaining <= 0f) return;
             resolveRemaining = Mathf.Max(0f, resolveRemaining - dt);
             if (resolveRemaining > 0f) return;
-            if (Session.HasPendingMismatch && Session.TryHideMismatch()) { MismatchHidden?.Invoke(); return; }
+            if (Session.HasPendingMismatch && Session.TryHideMismatch())
+            {
+                MemoraAudio.Play(Sfx.CardFlipBack);
+                MismatchHidden?.Invoke();
+                return;
+            }
             if (Session.IsCompleted && !completionSent) { completionSent = true; Completed?.Invoke(); }
         }
         private static void ReleaseRuntimeCards(List<CardData> cardsToRelease)

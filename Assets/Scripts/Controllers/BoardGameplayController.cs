@@ -1,4 +1,5 @@
 using System.Collections;
+using Memora.Audio;
 using Memora.Core;
 using Memora.Gameplay;
 using Memora.Models;
@@ -220,6 +221,8 @@ namespace Memora.Controllers
                 : restored ? $"{player.DisplayName}, continue de onde parou! Acertou, continua jogando."
                 : $"Vez de {player.DisplayName}. Acertou, continua jogando!");
             ui.FitChallenge(challenge.GridSize, challenge.IsConnectionChallenge || challenge.IsQuizChallenge);
+            // The cards are dealt on the table.
+            MemoraAudio.Play(Sfx.CardDeal, 0f, 1f, .08f);
             // Kept at once, so this exact grid is what the player finds after the turn comes back or a continue.
             StoreActiveChallenge();
             transitioning = false;
@@ -363,6 +366,7 @@ namespace Memora.Controllers
             bool solo = game.Turns.IsSolo;
             // A challenge ended by the card takes no more clicks from here on (it was already ended in the rules).
             if (outcome.EndsChallenge) challenge.Abort();
+            PlaySpecialSound(outcome.Type);
             ui.ShowSpecialFeedback(outcome.Type, SpecialCardPresentation.Message(outcome, next, solo));
             ui.SetRoundStatus(SpecialCardPresentation.Title(outcome.Type));
 
@@ -446,6 +450,20 @@ namespace Memora.Controllers
             challenge.ResumeAfterSpecial("Continue procurando os pares!");
             transitioning = false;
         }
+        /// <summary>
+        /// Each effect has its own sound when its message appears: a rising slide whistle (forward), a falling one
+        /// (back), a cartoon "boing" (skip). The shuffle is heard when the cards actually move (MemoryChallenge).
+        /// </summary>
+        private static void PlaySpecialSound(SpecialCardType type)
+        {
+            switch (type)
+            {
+                case SpecialCardType.ForwardOneHouse: MemoraAudio.Play(Sfx.SpecialForward); break;
+                case SpecialCardType.BackOneHouse: MemoraAudio.Play(Sfx.SpecialBack); break;
+                case SpecialCardType.SkipTurn: MemoraAudio.Play(Sfx.SpecialSkip); break;
+            }
+        }
+
         private void OnChallengeCompleted()
         {
             if (transitioning || challenge.IsLocked || session == null || !session.Game.IsPlaying) return;
@@ -461,6 +479,7 @@ namespace Memora.Controllers
             PlayerData mover = game.Turns.ActivePlayer;
             // Completed: nothing to keep (the rules drop it on commit and deal the next house's challenge).
             challengeOwner = null;
+            MemoraAudio.Play(Sfx.ChallengeComplete);
             ui.HideChallenge();
             ui.SetRoundStatus("Peça avançando...");
             ui.SetBoardHint(game.Turns.IsSolo ? "Desafio concluído! Sua peça avança." : $"Desafio concluído! {mover.DisplayName} avança uma casa.");
@@ -598,6 +617,7 @@ namespace Memora.Controllers
             ui.SetPausePlayer(game.Journey.IsFinished ? null : game.Turns.ActivePlayer);
             ui.SetWithdrawAvailable(CanWithdrawNow());
             ui.ShowPaused(true);
+            MemoraAudio.Play(Sfx.Pause);
         }
 
         // ---------- "Desistir" ----------
@@ -658,6 +678,7 @@ namespace Memora.Controllers
             GameManager game = session.Game;
             PlayerData quitter = game.Turns.ActivePlayer;
             if (!game.TryWithdrawActivePlayer(out WithdrawalOutcome outcome)) { ui.SetWithdrawAvailable(false); return; }
+            MemoraAudio.Play(Sfx.Withdraw);
             StopAllCoroutines();
             challenge.Abort();
             challengeOwner = null;
@@ -730,7 +751,11 @@ namespace Memora.Controllers
         }
         public void Resume()
         {
-            if (session != null && session.Game.TryResume()) ui.ShowPaused(false);
+            if (session != null && session.Game.TryResume())
+            {
+                ui.ShowPaused(false);
+                MemoraAudio.Play(Sfx.Resume);
+            }
         }
         public void ReturnToMenu()
         {

@@ -118,6 +118,26 @@ namespace Memora.Gameplay
             recordBadge.gameObject.SetActive(false);
         }
 
+        /// <summary>
+        /// Width the label really draws for its current text and font size. The end panel is laid out while it is
+        /// still hidden, where TMP's preferred values can come back as (almost) zero: the capsule then collapsed to a
+        /// stub and the time was drawn over it. So: the generated mesh first (works on inactive objects), then the
+        /// preferred width, then a generous estimate from the character count; a result far below that estimate is
+        /// never trusted.
+        /// </summary>
+        private static float TextWidth(TMP_Text label)
+        {
+            string text = label.text;
+            if (string.IsNullOrEmpty(text)) return 0f;
+            float estimate = text.Length * label.fontSize * .56f;
+            bool Plausible(float w) => !float.IsNaN(w) && !float.IsInfinity(w) && w > estimate * .5f && w < estimate * 2f;
+            label.ForceMeshUpdate(true, true);
+            float width = label.textInfo != null && label.textInfo.characterCount > 0 ? label.textBounds.size.x : 0f;
+            if (!Plausible(width)) width = label.GetPreferredValues(text, 4000f, 400f).x;
+            if (!Plausible(width)) width = estimate;
+            return width;
+        }
+
         /// <summary>A navy TMP label on a clean material (Memora Rounded, optional face dilate for weight).</summary>
         private TMP_Text TimeLabel(string name, RectTransform parent, float size, float dilate)
         {
@@ -355,7 +375,7 @@ namespace Memora.Gameplay
         {
             float height = compact ? 34f : 38f, trophy = height - 8f;
             recordLabel.fontSize = recordLabel.fontSizeMax = compact ? 20f : 22f;
-            float text = recordLabel.GetPreferredValues(recordLabel.text).x;
+            float text = TextWidth(recordLabel);
             float width = 12f + trophy + 8f + text + 16f;
             recordBadge.sizeDelta = new Vector2(width, height);
             recordTrophy.rectTransform.sizeDelta = Vector2.one * trophy;
@@ -416,6 +436,18 @@ namespace Memora.Gameplay
             }
         }
 
+        /// <summary>Last arguments of <see cref="LayoutCardTexts"/>, to measure again once the panel is shown.</summary>
+        private (float x, float width, float height, bool compact)? cardTexts;
+
+        /// <summary>
+        /// Lays the card's texts out again now that the panel is active (its first layout ran while it was hidden,
+        /// when the texts could not all be measured).
+        /// </summary>
+        private void RefreshCardTexts()
+        {
+            if (cardTexts is { } c) LayoutCardTexts(c.x, c.width, c.height, c.compact);
+        }
+
         private bool RecordOnCard => recordBadge != null && recordBadge.gameObject.activeSelf && recordBadge.parent == cardRect;
 
         /// <summary>
@@ -439,6 +471,7 @@ namespace Memora.Gameplay
         /// </summary>
         private void LayoutCardTexts(float textX, float columnWidth, float cardHeight, bool compact)
         {
+            cardTexts = (textX, columnWidth, cardHeight, compact);
             var m = new CardMetrics(compact);
             bool capsule = timeCapsule.gameObject.activeSelf, record = RecordOnCard;
             float left = textX - columnWidth * .5f + 2f;
@@ -466,8 +499,8 @@ namespace Memora.Gameplay
                 {
                     capsuleTitle.fontSize = capsuleTitle.fontSizeMax = m.TitleSize * fit;
                     capsuleValue.fontSize = capsuleValue.fontSizeMax = m.ValueSize * fit;
-                    title = capsuleTitle.GetPreferredValues(capsuleTitle.text).x;
-                    value = capsuleValue.GetPreferredValues(capsuleValue.text).x;
+                    title = TextWidth(capsuleTitle);
+                    value = TextWidth(capsuleValue);
                     width = 14f + icon + 10f + title + 8f + value + (star ? 8f + icon * .7f : 0f) + 20f;
                     if (width <= columnWidth) break;
                     fit *= (columnWidth - (14f + icon + 10f + 8f + 20f)) / (width - (14f + icon + 10f + 8f + 20f));
@@ -565,6 +598,7 @@ namespace Memora.Gameplay
         {
             if (!NewRecordVisible) yield break;
             LayoutRecordBadge();
+            Memora.Audio.MemoraAudio.Play(Memora.Audio.Sfx.NewRecord);
             Vector3 rest = recordBadge.localScale;
             recordGroup.alpha = 0f;
             yield return UIMotion.Tween(.32f, t =>

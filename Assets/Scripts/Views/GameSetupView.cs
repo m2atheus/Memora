@@ -7,9 +7,10 @@ using UnityEngine.UI;
 namespace Memora.Views
 {
     /// <summary>
-    /// "Preparar partida" view. Behaviour lives here; GameSetupView.Skin.cs restyles the existing layout once at
-    /// startup with the shared <see cref="Memora.Gameplay.GameplayTheme"/>, and GameSetupView.Difficulty.cs adds the
-    /// difficulty choice (Fácil, Médio, Difícil) shared by the whole team.
+    /// "Preparar partida" view. Behaviour lives here; GameSetupView.Skin.cs and GameSetupView.Redesign.cs build the
+    /// presentation once at startup with the shared <see cref="Memora.Gameplay.GameplayTheme"/> (the existing objects
+    /// and references are kept and placed in the new layout), GameSetupView.Cards.cs lays out one card per player and
+    /// GameSetupView.Difficulty.cs adds the difficulty choice (Fácil, Médio, Difícil) shared by the whole team.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed partial class GameSetupView : MonoBehaviour
@@ -23,8 +24,11 @@ namespace Memora.Views
         [SerializeField] private TMP_Text feedbackLabel;
         [SerializeField] private TMP_InputField[] nameInputs;
         private int playerCount = PlayerManager.DefaultPlayers;
+        private bool busy;
 
         public int PlayerCount => playerCount;
+        /// <summary>The line under the player-count buttons ("Você vai jogar sozinho.", "3 jogadores no mesmo computador.").</summary>
+        public string PlayerCountMessage => countLabel != null ? countLabel.text : string.Empty;
         public event Action StartRequested;
         public event Action BackRequested;
         public event Action<int> PlayerCountChanged;
@@ -38,6 +42,7 @@ namespace Memora.Views
             startButton.onClick.AddListener(StartGame);
             backButton.onClick.AddListener(Back);
             Refresh();
+            BeginIntro();
         }
         private void OnDisable()
         {
@@ -47,19 +52,34 @@ namespace Memora.Views
             backButton.onClick.RemoveListener(Back);
         }
 
-        private void Fewer() { playerCount = Mathf.Max(PlayerManager.MinimumPlayers, playerCount - 1); Refresh(); }
-        private void More() { playerCount = Mathf.Min(PlayerManager.MaximumPlayers, playerCount + 1); Refresh(); }
+        private void Fewer() => SetPlayerCount(playerCount - 1);
+        private void More() => SetPlayerCount(playerCount + 1);
         private void StartGame() => StartRequested?.Invoke();
         private void Back() => BackRequested?.Invoke();
 
+        /// <summary>Chooses how many play (1 to 6, clamped). Names and pieces of the remaining players are kept.</summary>
+        public void SetPlayerCount(int count)
+        {
+            int clamped = Mathf.Clamp(count, PlayerManager.MinimumPlayers, PlayerManager.MaximumPlayers);
+            if (busy || clamped == playerCount) return;
+            playerCount = clamped;
+            Refresh();
+        }
+
+        /// <summary>"Você vai jogar sozinho." for one player, "N jogadores no mesmo computador." otherwise.</summary>
+        public static string CountMessage(int count) => count <= 1 ? "Você vai jogar sozinho." : count + " jogadores no mesmo computador.";
+
         private void Refresh()
         {
-            countLabel.text = playerCount == 1 ? "1 jogador" : $"{playerCount} jogadores";
-            FitCountPill();
-            fewerButton.interactable = playerCount > PlayerManager.MinimumPlayers;
-            moreButton.interactable = playerCount < PlayerManager.MaximumPlayers;
+            countLabel.text = CountMessage(playerCount);
+            fewerButton.interactable = !busy && playerCount > PlayerManager.MinimumPlayers;
+            moreButton.interactable = !busy && playerCount < PlayerManager.MaximumPlayers;
+            // Only the participants that play are shown: the hidden name fields keep their text, so a player
+            // removed and added again gets the same name back.
             for (int i = 0; i < nameInputs.Length; i++)
                 nameInputs[i].transform.parent.gameObject.SetActive(i < playerCount);
+            RefreshCountButtons();
+            LayoutPlayerCards(true);
             PlayerCountChanged?.Invoke(playerCount);
         }
 
@@ -77,12 +97,15 @@ namespace Memora.Views
         }
 
         public void ShowFeedback(string message) => feedbackLabel.text = message;
-        public void SetBusy(bool busy)
+        public void SetBusy(bool value)
         {
+            busy = value;
             startButton.interactable = backButton.interactable = !busy;
             fewerButton.interactable = !busy && playerCount > PlayerManager.MinimumPlayers;
             moreButton.interactable = !busy && playerCount < PlayerManager.MaximumPlayers;
             foreach (TMP_InputField input in nameInputs) input.interactable = !busy;
+            SetCountButtonsBusy(busy);
+            SetCardButtonsBusy(busy);
             SetDifficultyBusy(busy);
         }
     }

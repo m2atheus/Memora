@@ -445,6 +445,9 @@ namespace Memora.Gameplay
             LayoutEnd(entries.Count, solo);
             if (completionModal != null) completionModal.Show();
             else completionOverlay.SetActive(true);
+            // The fanfare, then the celebration song; a match given up before anyone arrived ends on the calm menu song.
+            if (nobodyPlaced) Memora.Audio.MemoraAudio.PlayMusic(Memora.Audio.MusicTrack.Menu);
+            else Memora.Audio.MemoraAudio.PlaySting(Memora.Audio.Sfx.Victory, Memora.Audio.MusicTrack.Celebration);
             if (endMotion != null) StopCoroutine(endMotion);
             if (isActiveAndEnabled) endMotion = StartCoroutine(AnimateEnd());
             else endIntroDone = true;
@@ -684,6 +687,8 @@ namespace Memora.Gameplay
             trophyCanvas.alpha = 0f; headerGroup.alpha = 0f; messageGroup.alpha = 0f; boxGroup.alpha = 0f; cardGroup.alpha = 0f; buttonsGroup.alpha = 0f;
             if (NewRecordVisible) recordGroup.alpha = 0f;
             yield return new WaitForSecondsRealtime(.1f);
+            // The panel is live now: measure the time capsule and the badge again (still invisible, alpha 0).
+            RefreshCardTexts();
 
             StartCoroutine(UIMotion.Tween(.3f, t =>
             {

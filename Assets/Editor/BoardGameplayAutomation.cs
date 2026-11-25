@@ -27,14 +27,33 @@ namespace Memora.Editor
                 {
                     if (request == "build") BoardGameplayBuilder.Build();
                     else if (request == "piece-layout") BoardPieceLayoutEditor.Apply();
-                    else if (request == "tests" || request == "piece-tests")
+                    else if (request == "setup-sprites")
                     {
+                        GameSetupSpriteExporter.Export();
+                        File.WriteAllText("Library/MemoraGameplay.status", "SUCCESS setup sprites exported to " + GameSetupSpriteExporter.Folder);
+                    }
+                    else if (request == "audio-export")
+                    {
+                        MemoraAudioExporter.Export();
+                        File.WriteAllText("Library/MemoraGameplay.status", "SUCCESS audio exported to " + MemoraAudioExporter.EffectsFolder + " and " + MemoraAudioExporter.MusicFolder);
+                    }
+                    else if (request == "tests" || request == "piece-tests" || request.StartsWith("tests:", StringComparison.Ordinal))
+                    {
+                        // "tests:A,B" runs only those test classes (e.g. Memora.Tests.GameSetupRedesignTests).
+                        string[] groups = null;
+                        if (request.StartsWith("tests:", StringComparison.Ordinal))
+                        {
+                            groups = request.Substring(6).Split(',');
+                            for (int i = 0; i < groups.Length; i++) groups[i] = "^" + System.Text.RegularExpressions.Regex.Escape(groups[i].Trim()) + "\\.";
+                        }
                         File.WriteAllText("Library/MemoraGameplayTests.active", "running");
+                        if (File.Exists("TestResults/Gameplay/test-progress.txt")) File.Delete("TestResults/Gameplay/test-progress.txt");
                         var runner = ScriptableObject.CreateInstance<TestRunnerApi>();
                         runner.Execute(new ExecutionSettings(new Filter
                         {
                             testMode = TestMode.EditMode, assemblyNames = new[] { "Memora.EditModeTests" },
-                            testNames = request == "piece-tests" ? new[] { "Memora.Tests.BoardPieceLayoutTests" } : null
+                            testNames = request == "piece-tests" ? new[] { "Memora.Tests.BoardPieceLayoutTests" } : null,
+                            groupNames = groups
                         }));
                     }
                     else throw new InvalidOperationException("Comando de gameplay desconhecido: " + request);

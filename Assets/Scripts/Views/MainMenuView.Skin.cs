@@ -65,6 +65,9 @@ namespace Memora.Views
         /// <summary>"Recordes": centred under the tagline, in the left column (LeftContent units).</summary>
         private static readonly Vector2 RecordsButtonPosition = new Vector2(0f, -205f);
         private static readonly Vector2 RecordsButtonSize = new Vector2(340f, 84f);
+        /// <summary>"Som" button: top-left corner of the content (content units), clear of the logo and the clouds' text.</summary>
+        private static readonly Vector2 SoundButtonPosition = new Vector2(72f, -68f);
+        private const float SoundButtonSize = 88f;
         private RectTransform recordsRect;
         private Vector2 recordsPosition;
 
@@ -120,6 +123,14 @@ namespace Memora.Views
             // ---- "Recordes" under the tagline, and the "Melhores tempos" screen it opens (above everything). ----
             recordsButton = BuildRecordsButton(left != null ? left : content, left != null ? RecordsButtonPosition : new Vector2(-375f, -300f), body);
             records = RankingUI.Create(canvas.transform, content, theme, catalog, body);
+
+            // ---- "Som": round speaker button in the free sky of the top-left corner. ----
+            Memora.Audio.SoundToggle sound = Memora.Audio.SoundToggle.Create(content, SoundButtonSize);
+            var soundRect = (RectTransform)sound.transform;
+            soundRect.anchorMin = soundRect.anchorMax = new Vector2(0f, 1f);
+            soundRect.anchoredPosition = SoundButtonPosition;
+            // Behind the rest of the content: dialogs opened over the menu also cover it.
+            soundRect.SetAsFirstSibling();
 
             // ---- Confirmation: the approved frame and buttons ("Novo jogo" green, "Cancelar" blue). ----
             if (confirmationPanel.TryGetComponent(out Image dim)) dim.color = Pick(t => t.pauseDim, new Color32(16, 43, 73, 150));

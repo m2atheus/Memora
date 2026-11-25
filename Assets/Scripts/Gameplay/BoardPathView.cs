@@ -229,8 +229,10 @@ namespace Memora.Gameplay
                     while (canAnimate != null && !canAnimate()) yield return null;
                     houses = next;
                     Apply(target);
+                    int landedHouse = 0;
                     for (int i = 0; i < pieces.Count; i++)
-                        if (moving[i]) Land(pieces[i], houses[i] == housePoints.Length);
+                        if (moving[i]) { Land(pieces[i], houses[i] == housePoints.Length); landedHouse = houses[i]; }
+                    if (landedHouse > 0) PlayStep(landedHouse);
                     if (onlyPiece < 0) VisualHouse = houses[0];
                     arrived?.Invoke(onlyPiece < 0 ? VisualHouse : houses[onlyPiece]);
                 }
@@ -268,6 +270,18 @@ namespace Memora.Gameplay
                 pieces[i].SetMotion(new Vector2(1f + (1f - squash) * .7f, squash), true);
             }
             SortPieces();
+        }
+
+        /// <summary>
+        /// Each hop lands with a wooden "tok" and a marimba note that climbs the scale with the house (house 8 is the
+        /// middle C; going back plays the lower note), so the journey is heard going up.
+        /// </summary>
+        public static float StepSemitones(int house) => Memora.Audio.SoundSynth.MajorDegree(Mathf.Clamp(house, 1, 15) - 8);
+
+        private static void PlayStep(int house)
+        {
+            Memora.Audio.MemoraAudio.Play(Memora.Audio.Sfx.PieceLand, UnityEngine.Random.Range(-.5f, .5f));
+            Memora.Audio.MemoraAudio.Play(Memora.Audio.Sfx.PieceStep, StepSemitones(house), .8f);
         }
 
         /// <summary>Touchdown feedback: a soft ring on the board and, at the arrival, a few celebratory stars.</summary>
