@@ -149,14 +149,14 @@ Com a cena aberta, clique em **Play**. O caminho completo de uma partida é:
 
 ```mermaid
 flowchart LR
-    A[Abertura<br/>UFRPE/UAST e LEIA] --> B[Menu principal]
-    B -- Novo Jogo --> C[Preparar partida]
-    B -- Continuar --> D[Tabuleiro]
-    C -- Iniciar partida --> D
-    D -- Salvar e voltar --> B
-    D -- todos chegaram --> E[Fim de partida]
-    E -- Jogar novamente --> C
-    E -- Menu --> B
+    A["Abertura (UFRPE, UAST e LEIA)"] --> B["Menu principal"]
+    B -->|"Novo Jogo"| C["Preparar partida"]
+    B -->|"Continuar"| D["Tabuleiro"]
+    C -->|"Iniciar partida"| D
+    D -->|"Salvar e voltar"| B
+    D -->|"Todos chegaram"| E["Fim de partida"]
+    E -->|"Jogar novamente"| C
+    E -->|"Voltar ao menu"| B
 ```
 
 O botão redondo com o alto-falante, no canto do menu e no cabeçalho da pausa, liga e desliga o som. A escolha fica guardada para a próxima vez.
