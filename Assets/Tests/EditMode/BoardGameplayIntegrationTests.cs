@@ -26,7 +26,9 @@ namespace Memora.Tests
         private string directory;
         private MenuSession session;
 
-        [UnityTest]
+        // The whole journey in real time (banners, arrivals, piece hops of solo, 2 and 4 players): about 5 minutes,
+        // longer than the default 180 s limit.
+        [UnityTest, Timeout(600000)]
         public IEnumerator RealSetupIndividualTurnsSoloAndCooperativeFinish()
         {
             Assert.That(File.Exists("Assets/Scenes/BoardGameplay.unity"), Is.True, "Build the board scene first.");
@@ -1103,9 +1105,10 @@ namespace Memora.Tests
             }
             Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
             Rect panel = ScreenRect(Find("SetupPanel"));
-            Assert.That(screen.Contains(panel.min) && screen.Contains(panel.max), Is.True, "The setup panel fits the screen with " + count + " players.");
+            // Half a pixel of tolerance: Rect.Contains excludes the max edge, and the panel may rest exactly on it.
+            Assert.That(Inside(screen, panel), Is.True, "The setup panel fits the screen with " + count + " players.");
             Rect start = ScreenRect((RectTransform)Button("StartButton").transform);
-            Assert.That(screen.Contains(start.min) && screen.Contains(start.max), Is.True, "Iniciar stays reachable.");
+            Assert.That(Inside(screen, start), Is.True, "Iniciar stays reachable.");
         }
 
         private static void ClickSlot(MemoryChallenge challenge, int slot)
@@ -1325,9 +1328,13 @@ namespace Memora.Tests
             Assert.That(panel.yMax, Is.LessThanOrEqualTo(Mathf.Min(bar.yMin, pause.yMin) + .5f), "The challenge panel stays below the HUD.");
             Assert.That(screen.Contains(panel.min) && screen.Contains(panel.max), Is.True, "The challenge panel stays on screen.");
             Rect content = ScreenRect(Find("Content"));
-            Assert.That(panel.width / content.width, Is.InRange(.74f, .89f), "The challenge uses most of the width.");
+            // Bounds of the layout itself (75% to 91% of the content: the widest only for the 24-card grids).
+            Assert.That(panel.width / content.width, Is.InRange(ChallengePanelLayout.MinSize.x / ChallengePanelLayout.ContentWidth - .01f,
+                ChallengePanelLayout.MaxSize.x / ChallengePanelLayout.ContentWidth + .005f), "The challenge uses most of the width.");
             Assert.That(panel.height / content.height, Is.InRange(.72f, .89f), "The challenge uses most of the height.");
         }
+        private static bool Inside(Rect outer, Rect inner)
+            => inner.xMin >= outer.xMin - .5f && inner.yMin >= outer.yMin - .5f && inner.xMax <= outer.xMax + .5f && inner.yMax <= outer.yMax + .5f;
         private static RectTransform Find(string name) => Root().GetComponentsInChildren<RectTransform>(true).First(item => item.name == name);
         private static Rect ScreenRect(RectTransform rect)
         {

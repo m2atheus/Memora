@@ -191,6 +191,13 @@ O save e os recordes ficam na pasta de dados do aplicativo (`Application.persist
 
 Apagar esses arquivos recomeça o jogo do zero.
 
+**Decisões técnicas para Android, já configuradas no projeto:**
+
+- **Texturas:** cartas, personagens, tabuleiro e fundos usam **ASTC 4×4** só no perfil Android. No PC continuam sem compressão. As cartas dos três bancos são carregadas junto com a cena do tabuleiro, e sem compressão elas ocupariam cerca de 75 MB de memória (cálculo); em ASTC 4×4, cerca de 19 MB. A perda foi medida imagem por imagem: PSNR mediano de 42,8 dB, mínimo de 37,3 dB, e comparações lado a lado sem diferença visível, inclusive nos nomes escritos nas cartas. Botões, etiquetas e logos não foram alterados. Para reaplicar em imagens novas, use **Memora → Otimizar texturas para Android (ASTC 4x4)**.
+- **Taxa de quadros:** em celulares e tablets o jogo pede 60 FPS (o padrão do Unity nesses aparelhos é 30), para que viradas de carta e pulos das peças fiquem suaves.
+- **Renderização:** o HDR do URP está desligado. Nenhuma cena usa pós-processamento nem luzes 2D, então ele só dobrava o tamanho do buffer de cor.
+- **Gravação de arquivos:** save e recordes são gravados num arquivo temporário que depois substitui o original (`SafeFile`). Se a plataforma não oferecer `File.Replace`, a gravação usa uma cópia sobre o arquivo, em vez de falhar.
+
 <a id="validacao"></a>
 
 ### Validação e documentação
@@ -215,12 +222,10 @@ New-Item -ItemType Directory -Path TestResults -Force | Out-Null
 
 Ajuste o caminho do executável se o Unity estiver instalado em outra pasta. O Test Runner encerra o processo sozinho; não acrescente `-quit`.
 
-> [!IMPORTANT]
-> Situação conhecida em 25/11/2026: 300 testes passam e 4 falham. As falhas são anteriores às últimas entregas:
->
-> - dois testes de save comparam `null` com texto vazio;
-> - um teste mede o tempo do movimento das peças;
-> - um teste confere a proporção do painel do desafio.
+> [!NOTE]
+> Última execução completa, em 25/11/2026: **309 testes aprovados e nenhuma falha.** O teste de integração percorre a partida inteira em tempo real e tem limite de 10 minutos.
+
+**Sonda de desempenho (opcional):** `PerformanceProbeTests` mede, no Editor, o tempo dos marcadores do Unity (reconstrução de Canvas, scripts), as alocações de memória por frame e as texturas carregadas, numa cena vazia, no menu e num desafio aberto. O resultado é gravado em `TestResults/Gameplay/performance-*.json`. Ela é marcada como `[Explicit]`: rode-a selecionando o teste pelo nome no Test Runner. Os números do Editor incluem o trabalho do próprio Editor e servem para comparar duas execuções na mesma máquina, não para estimar o desempenho em aparelho.
 
 Com o projeto aberto, o menu **Memora** do Editor reúne as ferramentas de autoria:
 
@@ -229,6 +234,7 @@ Com o projeto aberto, o menu **Memora** do Editor reúne as ferramentas de autor
 | **Exportar prévias do menu** | Gera capturas reais das telas do menu. |
 | **Exportar sons (WAV)** | Grava os 27 efeitos e as 3 músicas em `Assets/Audio/SFX` e `Assets/Audio/Music`, para ouvir ou entregar a um sonoplasta. |
 | **Exportar sprites de Preparar partida / da tela de fim de partida (PNG)** | Grava os ícones desenhados por código como imagens transparentes. |
+| **Otimizar texturas para Android (ASTC 4x4)** | Aplica a compressão Android às pastas de cartas, personagens, tabuleiro e fundos, sem mudar as configurações do PC. |
 | **Construir gameplay de tabuleiro** | Ferramenta de autoria: **recria** a cena `BoardGameplay`. Não use para abrir o jogo nem depois de ajustes manuais na cena. |
 
 Documentação complementar:

@@ -69,7 +69,7 @@ namespace Memora.Core
             {
                 return new SaveLoadResult(SaveStatus.Corrupt, null, "O progresso salvo está danificado. Você pode começar um novo jogo.");
             }
-            catch (Exception exception) when (IsFileError(exception))
+            catch (Exception exception) when (SafeFile.IsFileError(exception))
             {
                 return new SaveLoadResult(SaveStatus.Unavailable, null, "Não foi possível acessar o progresso salvo neste dispositivo.");
             }
@@ -79,7 +79,7 @@ namespace Memora.Core
         {
             if (!TryValidate(data, out error))
                 return false;
-            string temporaryPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string temporaryPath = SafeFile.TemporaryPathFor(FilePath);
             try
             {
                 if (File.Exists(FilePath) && !allowOverwrite)
@@ -88,27 +88,22 @@ namespace Memora.Core
                     return false;
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-                byte[] bytes = new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(data, true));
-                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    stream.Write(bytes, 0, bytes.Length);
-                    stream.Flush(true);
-                }
+                SafeFile.WriteNew(temporaryPath, new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(data, true)));
                 // A failed write never truncates the previous save. Move also rejects a racing new file.
                 if (allowOverwrite && File.Exists(FilePath))
-                    File.Replace(temporaryPath, FilePath, null);
+                    SafeFile.Replace(temporaryPath, FilePath);
                 else
                     File.Move(temporaryPath, FilePath);
             }
-            catch (Exception exception) when (IsFileError(exception))
+            catch (Exception exception) when (SafeFile.IsFileError(exception))
             {
                 error = "Não foi possível salvar. Verifique o espaço e a permissão de gravação e tente novamente.";
                 return false;
             }
             finally
             {
-                try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
-                catch (Exception exception) when (IsFileError(exception)) { /* The original save remains intact. */ }
+                // The original save remains intact whatever happens to the temporary file.
+                SafeFile.TryDelete(temporaryPath);
             }
             error = string.Empty;
             SaveChanged?.Invoke();
@@ -237,8 +232,5 @@ namespace Memora.Core
         }
 
         private static bool ValidColor(float value) => !float.IsNaN(value) && !float.IsInfinity(value) && value >= 0f && value <= 1f;
-        private static bool IsFileError(Exception exception) => exception is IOException
-            || exception is UnauthorizedAccessException || exception is SecurityException
-            || exception is NotSupportedException;
     }
 }

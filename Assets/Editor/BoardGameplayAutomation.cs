@@ -37,6 +37,28 @@ namespace Memora.Editor
                         MemoraAudioExporter.Export();
                         File.WriteAllText("Library/MemoraGameplay.status", "SUCCESS audio exported to " + MemoraAudioExporter.EffectsFolder + " and " + MemoraAudioExporter.MusicFolder);
                     }
+                    else if (request == "texture-verify")
+                    {
+                        MemoraTextureOptimizer.VerifyAstc("TestResults/Textures");
+                        File.WriteAllText("Library/MemoraGameplay.status", "SUCCESS ASTC verified in TestResults/Textures");
+                    }
+                    else if (request == "texture-android")
+                    {
+                        int changed = MemoraTextureOptimizer.ApplyAndroidCompression();
+                        File.WriteAllText("Library/MemoraGameplay.status", "SUCCESS android override on " + changed + " textures");
+                    }
+                    else if (request.StartsWith("probe:", StringComparison.Ordinal))
+                    {
+                        // Performance probe (an [Explicit] test, so it runs only when named): "probe:<label>".
+                        File.WriteAllText("Library/MemoraProbe.label", request.Substring(6).Trim());
+                        File.WriteAllText("Library/MemoraGameplayTests.active", "running");
+                        if (File.Exists("TestResults/Gameplay/test-progress.txt")) File.Delete("TestResults/Gameplay/test-progress.txt");
+                        ScriptableObject.CreateInstance<TestRunnerApi>().Execute(new ExecutionSettings(new Filter
+                        {
+                            testMode = TestMode.EditMode, assemblyNames = new[] { "Memora.EditModeTests" },
+                            testNames = new[] { "Memora.Tests.PerformanceProbeTests.MeasureMenuAndChallenge" }
+                        }));
+                    }
                     else if (request == "tests" || request == "piece-tests" || request.StartsWith("tests:", StringComparison.Ordinal))
                     {
                         // "tests:A,B" runs only those test classes (e.g. Memora.Tests.GameSetupRedesignTests).

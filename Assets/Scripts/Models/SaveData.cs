@@ -212,10 +212,13 @@ namespace Memora.Models
     {
         /// <summary>"Normal", "Empty" or "Special".</summary>
         public string kind;
-        /// <summary>Normal cards: the card id (educational copies are "imageId#1"/"imageId#2").</summary>
-        public string card;
-        /// <summary>Special cards: the effect name.</summary>
-        public string special;
+        /// <summary>
+        /// Normal cards: the card id (educational copies are "imageId#1"/"imageId#2"). Empty for other kinds: never
+        /// null, because JsonUtility writes a null string as "" and a record must be the same before and after a save.
+        /// </summary>
+        public string card = string.Empty;
+        /// <summary>Special cards: the effect name. Empty for other kinds (never null, see <see cref="card"/>).</summary>
+        public string special = string.Empty;
         /// <summary>Normal: pair found. Empty/special: already revealed (and used).</summary>
         public bool done;
     }

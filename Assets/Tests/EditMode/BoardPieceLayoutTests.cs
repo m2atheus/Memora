@@ -84,7 +84,7 @@ namespace Memora.Tests
             view.PlaceAll(5);
             bool playing = true;
             string player = view.Pieces[0].Player.Id;
-            Coroutine movement = view.StartCoroutine(view.MovePieceTo(player, 6, () => playing));
+            view.StartCoroutine(view.MovePieceTo(player, 6, () => playing));
             yield return new WaitForSecondsRealtime(.2f);
             Assert.That(view.IsMoving, Is.True);
             Assert.That(view.SetPieceHouse(player, 10), Is.False, "A layout change cannot fight a running movement.");
@@ -93,7 +93,9 @@ namespace Memora.Tests
             yield return new WaitForSecondsRealtime(.2f);
             Assert.That(view.Pieces[0].NormalizedPosition, Is.EqualTo(paused));
             BoardGameplayPreview.CaptureCurrent("layout-right-curve");
-            playing = true; yield return movement;
+            // In a [UnityTest] run from the EditMode runner, "yield return <Coroutine>" only waits one frame: the end of
+            // the movement is awaited explicitly.
+            playing = true; yield return UntilStill(view);
             Assert.That(view.PieceHouse(player), Is.EqualTo(6));
             Assert.That(view.PieceHouse(view.Pieces[1].Player.Id), Is.EqualTo(5));
             Assert.That(view.Pieces[0].NormalizedBaseWidth, Is.GreaterThan(view.Pieces[1].NormalizedBaseWidth));
@@ -112,22 +114,33 @@ namespace Memora.Tests
             // A movement takes over an unfinished rearrangement from its current visual pose.
             view.SetPieceHouse(player, 4);
             Vector2 takeover = view.Pieces[0].NormalizedPosition;
-            Coroutine simultaneous = view.StartCoroutine(view.MoveTo(6, () => true, null));
+            view.StartCoroutine(view.MoveTo(6, () => true, null));
             Assert.That(view.IsRearranging, Is.False);
             Assert.That(Vector2.Distance(takeover, view.Pieces[0].NormalizedPosition), Is.LessThan(.01f));
-            yield return simultaneous;
+            yield return UntilStill(view);
             Assert.That(view.Pieces.All(piece => view.PieceHouse(piece.Player.Id) == 6), Is.True);
             view.PlaceAll(10);
-            Coroutine left = view.StartCoroutine(view.MoveTo(11, () => true, null));
+            view.StartCoroutine(view.MoveTo(11, () => true, null));
             yield return new WaitForSecondsRealtime(.37f);
             BoardGameplayPreview.CaptureCurrent("layout-left-curve");
-            yield return left;
+            yield return UntilStill(view);
             Assert.That(view.VisualHouse, Is.EqualTo(11));
             CheckDepth(view);
             yield return new ExitPlayMode();
         }
         private static PlayerData[] Roster(int count) => Enumerable.Range(0, count)
             .Select(i => new PlayerData("layout-" + i, "Jogador " + (i + 1), PlayerCharacters.Color(PlayerCharacters.Ids[i]), PlayerCharacters.Ids[i])).ToArray();
+        /// <summary>Waits (real time, at most 10 s) until the board has no movement running.</summary>
+        private static IEnumerator UntilStill(BoardPathView view)
+        {
+            float deadline = Time.realtimeSinceStartup + 10f;
+            while (view.IsMoving)
+            {
+                if (Time.realtimeSinceStartup > deadline) Assert.Fail("The movement never finished.");
+                yield return null;
+            }
+        }
+
         private static void DisableFlow(Scene scene, LoadSceneMode mode)
         {
             foreach (GameObject root in scene.GetRootGameObjects())

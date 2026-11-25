@@ -79,7 +79,7 @@ namespace Memora.Core
                     if (IsValid(entry) && ids.Add(entry.id)) entries.Add(entry);
             }
             catch (ArgumentException) { unreadable = true; }
-            catch (Exception exception) when (IsFileError(exception)) { unreadable = true; }
+            catch (Exception exception) when (SafeFile.IsFileError(exception)) { unreadable = true; }
         }
 
         public bool Contains(string resultId)
@@ -199,7 +199,7 @@ namespace Memora.Core
 
         private bool TryWrite()
         {
-            string temporaryPath = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string temporaryPath = SafeFile.TemporaryPathFor(FilePath);
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
@@ -212,24 +212,19 @@ namespace Memora.Core
                     unreadable = false;
                 }
                 var data = new RankingData { entries = new List<RankingEntry>(entries) };
-                byte[] bytes = new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(data, true));
-                using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    stream.Write(bytes, 0, bytes.Length);
-                    stream.Flush(true);
-                }
-                if (File.Exists(FilePath)) File.Replace(temporaryPath, FilePath, null);
+                SafeFile.WriteNew(temporaryPath, new UTF8Encoding(false).GetBytes(JsonUtility.ToJson(data, true)));
+                if (File.Exists(FilePath)) SafeFile.Replace(temporaryPath, FilePath);
                 else File.Move(temporaryPath, FilePath);
                 return true;
             }
-            catch (Exception exception) when (IsFileError(exception))
+            catch (Exception exception) when (SafeFile.IsFileError(exception))
             {
                 return false;
             }
             finally
             {
-                try { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
-                catch (Exception exception) when (IsFileError(exception)) { /* The previous records remain intact. */ }
+                // The previous records remain intact whatever happens to the temporary file.
+                SafeFile.TryDelete(temporaryPath);
             }
         }
 
@@ -241,9 +236,5 @@ namespace Memora.Core
             DateTime utc = entry != null ? entry.DateUtc : DateTime.MinValue;
             return utc == DateTime.MinValue ? "--/--/----" : utc.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         }
-
-        private static bool IsFileError(Exception exception) => exception is IOException
-            || exception is UnauthorizedAccessException || exception is SecurityException
-            || exception is NotSupportedException;
     }
 }
