@@ -11,41 +11,62 @@ namespace Memora.Audio
 {
     /// <summary>
     /// The game's sound: one persistent object (created before the first scene) that plays the effects and the music
-    /// of each scene. Every clip comes from <see cref="SoundSynth"/>, rendered on a worker thread at start-up (an effect
-    /// asked for before it is ready is rendered at once); a clip named like the sound in Resources/MemoraAudio
-    /// replaces the synthesized one. The music cross-fades between scenes, ducks under the pause menu and gives way to
-    /// the victory fanfare. "Sem som" is kept between sessions (PlayerPrefs, never in the match save).
+    /// of each scene. The clips are the project's WAV files (Assets/Audio/Music and Assets/Audio/SFX, listed in
+    /// <see cref="MemoraAudioLibrary"/>); a sound missing there is rendered by <see cref="SoundSynth"/> on a worker
+    /// thread at start-up (an effect asked for before it is ready is rendered at once); a clip named like the sound in
+    /// Resources/MemoraAudio replaces both. The music cross-fades between scenes, ducks under the pause menu and gives
+    /// way to the victory fanfare. Two channels — Música (the songs) and Efeitos (every effect) — each with its own
+    /// volume and mute, kept between sessions (PlayerPrefs, never in the match save).
     /// Every button gets its click and hover sound automatically (<see cref="UISoundHook"/>).
     /// Calls are safe anywhere: outside Play Mode they do nothing.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MemoraAudio : MonoBehaviour
     {
+        // ALTERADO: o "Sem som" antigo continua salvo nesta chave, agora como "os dois canais mudos" (compatibilidade);
+        // na primeira vez, cada canal herda dele o seu mute.
         public const string MutedKey = "Memora.Audio.Muted";
+        // NOVO: uma chave de volume e uma de mute para cada canal.
+        public const string MusicVolumeKey = "Memora.Audio.Music.Volume", MusicMutedKey = "Memora.Audio.Music.Muted";
+        public const string EffectsVolumeKey = "Memora.Audio.Effects.Volume", EffectsMutedKey = "Memora.Audio.Effects.Muted";
         /// <summary>Music sits under the effects; the board track is a little quieter so the team can think.</summary>
         public const float MusicVolume = .4f, EffectsVolume = .9f;
         private const float PausedDuck = .35f, FadeIn = 1.2f, FadeOut = .7f;
         private const int VoiceCount = 14;
         private const string OverrideFolder = "MemoraAudio/";
+        // NOVO: enquanto o jogador arrasta um slider, o PlayerPrefs é gravado em disco só depois de uma pausa.
+        private const float SaveDelay = .5f;
 
         private static MemoraAudio instance;
         private static bool quitting;
         private static readonly int[] counts = new int[Enum.GetValues(typeof(Sfx)).Length];
         private static readonly List<Sfx> history = new List<Sfx>();
         /// <summary>Raised when "Sem som" changes (the speaker buttons follow it).</summary>
+        // ALTERADO: disparado a cada mudança dos canais, com true quando nenhum dos dois se ouve.
         public static event Action<bool> MutedChanged;
+        // NOVO: volume ou mute de algum canal mudou (o painel de som acompanha).
+        public static event Action SettingsChanged;
+        // NOVO: configuração de cada canal (carregada do PlayerPrefs na primeira consulta; vale também fora do Play Mode).
+        private static ChannelSettings musicChannel, effectsChannel;
+        private static bool settingsDirty;
+        private static float settingsChangedAt;
 
         private readonly Dictionary<Sfx, AudioClip> clips = new Dictionary<Sfx, AudioClip>();
         private readonly Dictionary<MusicTrack, AudioClip> songs = new Dictionary<MusicTrack, AudioClip>();
         private readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
         private readonly float[] lastPlayed = new float[Enum.GetValues(typeof(Sfx)).Length];
+        // Canal Efeitos: as vozes dos efeitos (várias, porque cada efeito pode ter tom e atraso próprios).
         private AudioSource[] voices;
         private float[] voiceBusyUntil;
+        // NOVO: volume de cada voz antes do volume do canal (para o slider mudar o que já está tocando).
+        private float[] voiceBase;
+        private float appliedEffectsGain = -1f;
+        // Canal Música: duas fontes em loop que se revezam no cross-fade.
         private AudioSource musicA, musicB, activeMusic;
         private float levelA, levelB;
         private MusicTrack wanted = MusicTrack.None, playing = MusicTrack.None;
         private float duck = 1f, duckTarget = 1f;
-        private bool muted;
+        // ALTERADO: o campo "muted" saiu; o mute agora é de cada canal (musicChannel / effectsChannel).
         private Coroutine sting;
         private float stingStarted = -10f;
         private float nextScan;
@@ -58,17 +79,41 @@ namespace Memora.Audio
         public static MemoraAudio Instance => instance;
 
         /// <summary>"Sem som": everything silent (the music keeps its place and comes back where it was).</summary>
+        // ALTERADO: true quando os dois canais estão sem som; mudar o valor muta/desmuta os dois sem perder os volumes.
         public static bool Muted
         {
-            get => instance != null ? instance.muted : PlayerPrefs.GetInt(MutedKey, 0) == 1;
+            get => IsSilent(SoundChannel.Music) && IsSilent(SoundChannel.Effects);
             set
             {
-                MemoraAudio audio = Ensure();
-                if (audio != null) audio.muted = value;
-                PlayerPrefs.SetInt(MutedKey, value ? 1 : 0);
-                PlayerPrefs.Save();
-                MutedChanged?.Invoke(value);
+                Channel(SoundChannel.Music).SetMuted(value);
+                Channel(SoundChannel.Effects).SetMuted(value);
+                SettingsWereChanged(true);
             }
+        }
+
+        // NOVO: volume do canal, de 0 a 1 (o valor do slider; continua guardado enquanto o canal está mutado).
+        public static float Volume(SoundChannel channel) => Channel(channel).Level;
+        // NOVO: o canal está mutado (o botão de mute).
+        public static bool IsMuted(SoundChannel channel) => Channel(channel).Muted;
+        // NOVO: o canal não se ouve: mutado ou com o volume em 0 (o ícone mostra "mutado").
+        public static bool IsSilent(SoundChannel channel) => Channel(channel).Silent;
+
+        // NOVO: muda o volume em tempo real; um canal mutado desmuta ao mexer no slider.
+        public static void SetVolume(SoundChannel channel, float volume)
+        {
+            if (Channel(channel).SetLevel(volume)) SettingsWereChanged(false);
+        }
+
+        // NOVO: muta/desmuta o canal sem apagar o volume (desmutar com o volume em 0 volta a 50%).
+        public static void SetMuted(SoundChannel channel, bool muted)
+        {
+            if (Channel(channel).SetMuted(muted)) SettingsWereChanged(true);
+        }
+
+        // NOVO: o botão de mute de cada canal.
+        public static void ToggleMuted(SoundChannel channel)
+        {
+            if (Channel(channel).ToggleMuted()) SettingsWereChanged(true);
         }
 
         /// <summary>Track the music is playing or about to play.</summary>
@@ -130,6 +175,49 @@ namespace Memora.Audio
         }
 
         // ---------------------------------------------------------------------------------------------------------
+        // NOVO: configurações dos canais (PlayerPrefs)
+        // ---------------------------------------------------------------------------------------------------------
+
+        private static ChannelSettings Channel(SoundChannel channel)
+        {
+            if (channel == SoundChannel.Music)
+                return musicChannel ?? (musicChannel = new ChannelSettings(MusicVolumeKey, MusicMutedKey, MutedKey));
+            return effectsChannel ?? (effectsChannel = new ChannelSettings(EffectsVolumeKey, EffectsMutedKey, MutedKey));
+        }
+
+        /// <summary>Carrega os dois canais do PlayerPrefs (relê se já estavam carregados).</summary>
+        private static void LoadSettings()
+        {
+            musicChannel = null;
+            effectsChannel = null;
+            Channel(SoundChannel.Music);
+            Channel(SoundChannel.Effects);
+        }
+
+        /// <summary>
+        /// Avisa a interface e guarda: o mute é gravado em disco na hora; o volume (que muda a cada quadro enquanto o
+        /// slider é arrastado) logo depois que o jogador solta.
+        /// </summary>
+        private static void SettingsWereChanged(bool saveNow)
+        {
+            PlayerPrefs.SetInt(MutedKey, Muted ? 1 : 0);
+            if (saveNow || instance == null) SaveSettings();
+            else
+            {
+                settingsDirty = true;
+                settingsChangedAt = Time.unscaledTime;
+            }
+            SettingsChanged?.Invoke();
+            MutedChanged?.Invoke(Muted);
+        }
+
+        private static void SaveSettings()
+        {
+            settingsDirty = false;
+            PlayerPrefs.Save();
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
         // Lifetime
         // ---------------------------------------------------------------------------------------------------------
 
@@ -141,6 +229,10 @@ namespace Memora.Audio
             Array.Clear(counts, 0, counts.Length);
             history.Clear();
             MutedChanged = null;
+            SettingsChanged = null;   // NOVO
+            musicChannel = null;      // NOVO
+            effectsChannel = null;    // NOVO
+            settingsDirty = false;    // NOVO
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -159,9 +251,12 @@ namespace Memora.Audio
         {
             if (instance != null && instance != this) { Destroy(gameObject); return; }
             instance = this;
-            muted = PlayerPrefs.GetInt(MutedKey, 0) == 1;
+            // ALTERADO: carrega volume e mute dos dois canais (antes: só o "Sem som"). Fica no Awake, e não no Start,
+            // porque este objeto nasce antes da primeira cena e os botões dela já perguntam o estado no OnEnable.
+            LoadSettings();
             voices = new AudioSource[VoiceCount];
             voiceBusyUntil = new float[VoiceCount];
+            voiceBase = new float[VoiceCount];   // NOVO
             for (int i = 0; i < VoiceCount; i++) voices[i] = NewSource("Voice" + i, false);
             musicA = NewSource("MusicA", true);
             musicB = NewSource("MusicB", true);
@@ -176,10 +271,24 @@ namespace Memora.Audio
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             Application.quitting -= OnQuitting;
-            if (instance == this) instance = null;
+            if (instance == this)
+            {
+                if (settingsDirty) SaveSettings();   // NOVO
+                instance = null;
+            }
         }
 
-        private static void OnQuitting() => quitting = true;
+        // NOVO: no celular o jogo pode ser fechado em segundo plano; o volume que estava pendente é gravado antes.
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused && settingsDirty) SaveSettings();
+        }
+
+        private static void OnQuitting()
+        {
+            quitting = true;
+            if (settingsDirty) SaveSettings();   // NOVO
+        }
 
         private AudioSource NewSource(string name, bool loop)
         {
@@ -194,11 +303,34 @@ namespace Memora.Audio
             return source;
         }
 
-        /// <summary>Renders every effect, then the songs (menu first), off the main thread; clips are made on it.</summary>
+        /// <summary>
+        /// Takes every clip it can from the project's files (override folder, then the WAV library); renders only the
+        /// missing ones (effects first, then the songs, menu first) off the main thread; clips are made on it.
+        /// </summary>
         private void Prepare()
         {
-            var effects = (Sfx[])Enum.GetValues(typeof(Sfx));
-            MusicTrack[] tracks = { MusicTrack.Menu, MusicTrack.Board, MusicTrack.Celebration };
+            // NOVO: os WAVs de Assets/Audio/Music e Assets/Audio/SFX entram primeiro; o sintetizador só cobre o que faltar.
+            MemoraAudioLibrary library = Resources.Load<MemoraAudioLibrary>(MemoraAudioLibrary.ResourcePath);
+            var effects = new List<Sfx>();
+            foreach (Sfx sound in (Sfx[])Enum.GetValues(typeof(Sfx)))
+            {
+                AudioClip clip = Either(Override(sound.ToString()), library != null ? library.Effect(sound) : null);
+                if (clip != null) clips[sound] = clip;
+                else effects.Add(sound);
+            }
+            var tracks = new List<MusicTrack>();
+            foreach (MusicTrack track in new[] { MusicTrack.Menu, MusicTrack.Board, MusicTrack.Celebration })
+            {
+                AudioClip clip = Either(Override("Music_" + track), library != null ? library.Song(track) : null);
+                if (clip != null)
+                {
+                    songs[track] = clip;
+                    if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+                }
+                else tracks.Add(track);
+            }
+            if (effects.Count == 0 && tracks.Count == 0) return;
+
             void Work()
             {
                 foreach (Sfx sound in effects)
@@ -223,16 +355,19 @@ namespace Memora.Audio
 #endif
         }
 
+        // NOVO: o primeiro clipe que existir (um asset que sumiu volta como "null" da Unity, por isso não usa ??).
+        private static AudioClip Either(AudioClip first, AudioClip second) => first != null ? first : second;
+
         private void StoreEffect(Sfx sound, float[] data)
         {
-            if (clips.ContainsKey(sound)) return;
-            clips[sound] = Override(sound.ToString()) ?? MakeClip("Sfx_" + sound, data, SoundSynth.SfxRate);
+            if (clips.TryGetValue(sound, out AudioClip existing) && existing != null) return;   // ALTERADO
+            clips[sound] = Either(Override(sound.ToString()), MakeClip("Sfx_" + sound, data, SoundSynth.SfxRate));
         }
 
         private void StoreSong(MusicTrack track, float[] data)
         {
-            if (songs.ContainsKey(track)) return;
-            songs[track] = Override("Music_" + track) ?? MakeClip("Music_" + track, data, SoundSynth.MusicRate);
+            if (songs.TryGetValue(track, out AudioClip existing) && existing != null) return;   // ALTERADO
+            songs[track] = Either(Override("Music_" + track), MakeClip("Music_" + track, data, SoundSynth.MusicRate));
         }
 
         private static AudioClip Override(string name) => Resources.Load<AudioClip>(OverrideFolder + name);
@@ -252,11 +387,13 @@ namespace Memora.Audio
                 StoreEffect(sound, SoundSynth.Render(sound));
                 clip = clips[sound];
             }
+            // NOVO: um WAV sem "Preload Audio Data" é carregado aqui, antes de tocar.
+            if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
             return clip;
         }
 
         // ---------------------------------------------------------------------------------------------------------
-        // Effects
+        // Effects (canal Efeitos)
         // ---------------------------------------------------------------------------------------------------------
 
         private static float MinimumGap(Sfx sound) => sound == Sfx.UiHover ? .06f : sound == Sfx.PieceLand || sound == Sfx.PieceStep ? .02f : .035f;
@@ -271,14 +408,16 @@ namespace Memora.Audio
             counts[index]++;
             history.Add(sound);
             if (history.Count > 64) history.RemoveAt(0);
-            if (muted) return;
+            if (IsSilent(SoundChannel.Effects)) return;   // ALTERADO: antes "if (muted) return;" (agora só o canal Efeitos)
             AudioClip clip = ClipOf(sound);
             float pitch = Mathf.Pow(2f, semitones / 12f);
-            AudioSource voice = voices[NextVoice(now + Mathf.Max(0f, delay) + clip.length / pitch)];
+            int slot = NextVoice(now + Mathf.Max(0f, delay) + clip.length / pitch);   // ALTERADO: guarda o índice da voz
+            AudioSource voice = voices[slot];
             voice.Stop();
             voice.clip = clip;
             voice.pitch = pitch;
-            voice.volume = EffectsVolume * Mathf.Clamp01(volume);
+            voiceBase[slot] = EffectsVolume * Mathf.Clamp01(volume);                    // NOVO
+            voice.volume = voiceBase[slot] * Channel(SoundChannel.Effects).Gain;        // ALTERADO: × volume do canal Efeitos
             if (delay > 0f) voice.PlayDelayed(delay);
             else voice.Play();
         }
@@ -297,8 +436,17 @@ namespace Memora.Audio
             return first;
         }
 
+        // NOVO: o slider de Efeitos também muda (ou cala) os efeitos que já estão tocando.
+        private void ApplyEffectsVolume()
+        {
+            float gain = Channel(SoundChannel.Effects).Gain;
+            if (Mathf.Approximately(gain, appliedEffectsGain)) return;
+            appliedEffectsGain = gain;
+            for (int i = 0; i < voices.Length; i++) voices[i].volume = voiceBase[i] * gain;
+        }
+
         // ---------------------------------------------------------------------------------------------------------
-        // Music
+        // Music (canal Música)
         // ---------------------------------------------------------------------------------------------------------
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -337,7 +485,8 @@ namespace Memora.Audio
             if (wanted != playing)
             {
                 if (wanted == MusicTrack.None) playing = MusicTrack.None;
-                else if (songs.TryGetValue(wanted, out AudioClip clip) && clip != null)
+                // ALTERADO: um WAV só começa depois de carregado (os gerados em código já nascem prontos).
+                else if (songs.TryGetValue(wanted, out AudioClip clip) && clip != null && Loaded(clip))
                 {
                     // Cross-fade: the other source starts the new song while this one fades out.
                     activeMusic = activeMusic == musicA ? musicB : musicA;
@@ -349,6 +498,10 @@ namespace Memora.Audio
             }
             levelA = Fade(musicA, levelA, dt);
             levelB = Fade(musicB, levelB, dt);
+            ApplyEffectsVolume();   // NOVO
+
+            // NOVO: grava o volume no disco um instante depois que o jogador para de arrastar o slider.
+            if (settingsDirty && Time.unscaledTime - settingsChangedAt >= SaveDelay) SaveSettings();
 
             if (Time.unscaledTime >= nextScan)
             {
@@ -357,13 +510,22 @@ namespace Memora.Audio
             }
         }
 
+        // NOVO
+        private static bool Loaded(AudioClip clip)
+        {
+            if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+            return clip.loadState == AudioDataLoadState.Loaded;
+        }
+
         private float Fade(AudioSource source, float level, float dt)
         {
             bool on = source == activeMusic && playing != MusicTrack.None;
             level = Mathf.MoveTowards(level, on ? 1f : 0f, dt / (on ? FadeIn : FadeOut));
             if (level <= 0f && source.isPlaying && !on) source.Stop();
             float trackVolume = playing == MusicTrack.Board ? .85f : 1f;
-            source.volume = muted ? 0f : level * level * MusicVolume * duck * trackVolume;
+            // ALTERADO: × volume do canal Música (0 se mutado). A fonte não para quando muta: ao desmutar, a música
+            // continua de onde estava, sem reiniciar.
+            source.volume = level * level * MusicVolume * duck * trackVolume * Channel(SoundChannel.Music).Gain;
             return level;
         }
 

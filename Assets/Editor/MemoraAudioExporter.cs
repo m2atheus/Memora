@@ -7,10 +7,10 @@ using UnityEngine;
 namespace Memora.Editor
 {
     /// <summary>
-    /// Writes every sound of the game (<see cref="SoundSynth"/>, synthesized at runtime) as 16-bit WAV files in
-    /// Assets/Audio/SFX and Assets/Audio/Music, to listen to them in the editor or hand them to a sound designer. The game
-    /// does not need these files; a clip with the same name in Assets/Resources/MemoraAudio replaces a synthesized one
-    /// (effects by their name, e.g. "CardFlip"; songs as "Music_Menu", "Music_Board", "Music_Celebration").
+    /// Writes every sound of the game (<see cref="SoundSynth"/>) as 16-bit WAV files in Assets/Audio/SFX and
+    /// Assets/Audio/Music. ALTERADO: o jogo toca estes arquivos (pela <see cref="MemoraAudioLibrary"/>, atualizada no fim
+    /// da exportação); o que faltar continua sintetizado. A clip with the same name in Assets/Resources/MemoraAudio
+    /// replaces both (effects by their name, e.g. "CardFlip"; songs as "Music_Menu", "Music_Board", "Music_Celebration").
     /// </summary>
     public static class MemoraAudioExporter
     {
@@ -34,6 +34,7 @@ namespace Memora.Editor
                 count++;
             }
             AssetDatabase.Refresh();
+            MemoraAudioLibraryBuilder.Build();   // NOVO: o jogo toca estes arquivos; a biblioteca acompanha a exportação.
             Debug.Log("MEMORA: " + count + " sons exportados para " + EffectsFolder + " e " + MusicFolder + ".");
         }
 

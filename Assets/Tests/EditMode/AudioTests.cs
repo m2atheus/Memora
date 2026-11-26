@@ -128,6 +128,76 @@ namespace Memora.Tests
             finally { Object.DestroyImmediate(root); }
         }
 
+        // NOVO: as regras de volume e mute de um canal, com chaves de teste no PlayerPrefs.
+        [Test]
+        public void ChannelVolumeAndMuteFollowThePlayer()
+        {
+            const string level = "Memora.Tests.Audio.Level", muted = "Memora.Tests.Audio.Muted", legacy = "Memora.Tests.Audio.Legacy";
+            void Clear() { PlayerPrefs.DeleteKey(level); PlayerPrefs.DeleteKey(muted); PlayerPrefs.DeleteKey(legacy); }
+            Clear();
+            try
+            {
+                PlayerPrefs.SetInt(legacy, 1);
+                var channel = new ChannelSettings(level, muted, legacy);
+                Assert.That(channel.Level, Is.EqualTo(ChannelSettings.DefaultLevel), "Starts at the old mix (100%).");
+                Assert.That(channel.Muted && channel.Silent && channel.Gain == 0f, Is.True, "The old \"Sem som\" carries over.");
+
+                Assert.That(channel.SetLevel(.3f), Is.True);
+                Assert.That(channel.Muted, Is.False, "Moving the slider of a muted channel unmutes it.");
+                Assert.That(channel.Gain, Is.EqualTo(.3f).Within(1e-5f));
+
+                channel.SetMuted(true);
+                Assert.That(channel.Level, Is.EqualTo(.3f).Within(1e-5f), "Muting keeps the slider's value.");
+                Assert.That(channel.Gain, Is.Zero);
+                channel.ToggleMuted();
+                Assert.That(channel.Muted, Is.False);
+                Assert.That(channel.Level, Is.EqualTo(.3f).Within(1e-5f), "Unmuting goes back to where it was.");
+
+                channel.SetLevel(0f);
+                Assert.That(channel.Silent && !channel.Muted, Is.True, "Slider at 0: shown as muted.");
+                channel.ToggleMuted();
+                Assert.That(channel.Level, Is.EqualTo(ChannelSettings.RestoreLevel), "Unmuting at 0 goes back to 50%.");
+                Assert.That(channel.Silent, Is.False);
+
+                channel.ToggleMuted();
+                var reloaded = new ChannelSettings(level, muted, legacy);
+                Assert.That(reloaded.Muted, Is.True, "Mute kept for the next session.");
+                Assert.That(reloaded.Level, Is.EqualTo(ChannelSettings.RestoreLevel), "Volume kept for the next session.");
+            }
+            finally { Clear(); }
+        }
+
+        // NOVO: o jogo toca os WAVs das pastas Music e SFX, cada um no seu canal, com o volume com que foram mixados.
+        [Test]
+        public void LibraryPlaysTheProjectFiles()
+        {
+            var library = Resources.Load<MemoraAudioLibrary>(MemoraAudioLibrary.ResourcePath);
+            Assert.That(library, Is.Not.Null, "Memora/Atualizar biblioteca de sons");
+            foreach (Sfx sound in (Sfx[])Enum.GetValues(typeof(Sfx)))
+            {
+                AudioClip clip = library.Effect(sound);
+                Assert.That(clip, Is.Not.Null, sound + ": in the library");
+                AssertImported(AssetDatabase.GetAssetPath(clip), MemoraAudioExporter.EffectsFolder + "/" + sound + ".wav");
+            }
+            foreach (MusicTrack track in new[] { MusicTrack.Menu, MusicTrack.Board, MusicTrack.Celebration })
+            {
+                AudioClip clip = library.Song(track);
+                Assert.That(clip, Is.Not.Null, track + ": in the library");
+                AssertImported(AssetDatabase.GetAssetPath(clip), MemoraAudioExporter.MusicFolder + "/Music_" + track + ".wav");
+            }
+            Assert.That(library.Music.All(clip => AssetDatabase.GetAssetPath(clip).StartsWith(MemoraAudioExporter.MusicFolder + "/")), Is.True, "Música = Music folder only.");
+            Assert.That(library.Effects.All(clip => AssetDatabase.GetAssetPath(clip).StartsWith(MemoraAudioExporter.EffectsFolder + "/")), Is.True, "Efeitos = SFX folder only.");
+        }
+
+        private static void AssertImported(string path, string expected)
+        {
+            Assert.That(path, Is.EqualTo(expected));
+            var importer = (AudioImporter)AssetImporter.GetAtPath(path);
+            Assert.That(importer.defaultSampleSettings.preloadAudioData, Is.True, path + ": preloaded");
+            SerializedProperty normalize = new SerializedObject(importer).FindProperty("m_Normalize");
+            if (normalize != null) Assert.That(normalize.boolValue, Is.False, path + ": not normalized (keeps its mix level)");
+        }
+
         [Test]
         public void WavExportWritesPlayableFiles()
         {
@@ -151,7 +221,12 @@ namespace Memora.Tests
 
         private string directory;
         private MenuSession session;
-        private int mutedBefore;
+        // ALTERADO: antes só "int mutedBefore"; agora guarda as chaves de som do jogador (volume e mute de cada canal).
+        private static readonly string[] SoundKeys =
+        {
+            MemoraAudio.MutedKey, MemoraAudio.MusicVolumeKey, MemoraAudio.MusicMutedKey, MemoraAudio.EffectsVolumeKey, MemoraAudio.EffectsMutedKey
+        };
+        private string[] soundBefore;
 
         [UnityTest]
         public IEnumerator MusicAndEffectsFollowTheGame()
@@ -160,8 +235,10 @@ namespace Memora.Tests
             yield return new EnterPlayMode();
             Application.runInBackground = true;
             // The player's own choice is put back afterwards; the test plays with the sound on.
-            mutedBefore = PlayerPrefs.GetInt(MemoraAudio.MutedKey, 0);
+            soundBefore = SoundKeys.Select(SavedSoundKey).ToArray();
             MemoraAudio.Muted = false;
+            MemoraAudio.SetVolume(SoundChannel.Music, 1f);
+            MemoraAudio.SetVolume(SoundChannel.Effects, 1f);
             foreach (MenuSession existing in Resources.FindObjectsOfTypeAll<MenuSession>())
                 if (existing.gameObject.scene.IsValid()) Object.Destroy(existing.gameObject);
             yield return null;
@@ -175,14 +252,46 @@ namespace Memora.Tests
             Assert.That(MemoraAudio.CurrentMusic, Is.EqualTo(MusicTrack.Menu));
             yield return WaitUntil(() => MemoraAudio.MusicStarted, 25f, "the menu song starts");
             Assert.That(SceneButtons().All(button => button.GetComponent<UISoundHook>() != null), Is.True, "Every button has its sound.");
+            // ALTERADO: o alto-falante abre o painel de som (Música e Efeitos separados) em vez de mutar tudo.
             SoundToggle toggle = Object.FindObjectsByType<SoundToggle>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Single();
             Assert.That(toggle.ShowsMuted, Is.False);
             toggle.Button.onClick.Invoke();
-            Assert.That(MemoraAudio.Muted && toggle.ShowsMuted, Is.True, "One click: no sound.");
-            Assert.That(PlayerPrefs.GetInt(MemoraAudio.MutedKey), Is.EqualTo(1), "Kept for the next session.");
+            SoundPanel panel = toggle.Panel;
+            Assert.That(panel, Is.Not.Null, "One click opens the sound panel.");
+            Assert.That(panel.PercentOf(SoundChannel.Music), Is.EqualTo("100%"));
+
+            panel.MuteButtonOf(SoundChannel.Music).onClick.Invoke();
+            Assert.That(MemoraAudio.IsMuted(SoundChannel.Music) && panel.ShowsMuted(SoundChannel.Music), Is.True, "Music muted.");
+            Assert.That(MemoraAudio.IsSilent(SoundChannel.Effects) || toggle.ShowsMuted, Is.False, "The effects go on: the speaker still shows sound.");
+            Assert.That(MemoraAudio.MusicStarted, Is.True, "Muted music keeps its place (it never restarts).");
+            Assert.That(panel.SliderOf(SoundChannel.Music).value, Is.EqualTo(1f), "Muting keeps the slider.");
+            Assert.That(PlayerPrefs.GetInt(MemoraAudio.MusicMutedKey), Is.EqualTo(1), "Kept for the next session.");
+
+            panel.SliderOf(SoundChannel.Music).value = .3f;
+            Assert.That(MemoraAudio.IsMuted(SoundChannel.Music), Is.False, "Moving the slider unmutes.");
+            Assert.That(MemoraAudio.Volume(SoundChannel.Music), Is.EqualTo(.3f).Within(1e-4f));
+            Assert.That(panel.PercentOf(SoundChannel.Music), Is.EqualTo("30%"));
+
+            int preview = MemoraAudio.PlayCount(SoundPanel.PreviewSound);
+            panel.SliderOf(SoundChannel.Effects).value = 0f;
+            Assert.That(MemoraAudio.PlayCount(SoundPanel.PreviewSound), Is.EqualTo(preview + 1), "The effects slider plays a sample.");
+            Assert.That(panel.ShowsMuted(SoundChannel.Effects), Is.True, "Slider at 0: shown as muted.");
+            panel.MuteButtonOf(SoundChannel.Effects).onClick.Invoke();
+            Assert.That(MemoraAudio.Volume(SoundChannel.Effects), Is.EqualTo(ChannelSettings.RestoreLevel), "Unmuting at 0 goes back to 50%.");
+
+            panel.MuteButtonOf(SoundChannel.Music).onClick.Invoke();
+            panel.MuteButtonOf(SoundChannel.Effects).onClick.Invoke();
+            Assert.That(MemoraAudio.Muted && toggle.ShowsMuted, Is.True, "Both channels off: the speaker shows no sound.");
+            Assert.That(PlayerPrefs.GetInt(MemoraAudio.MutedKey), Is.EqualTo(1), "The old key still says \"Sem som\".");
+            MemoraAudio.Muted = false;
+            Assert.That(MemoraAudio.Volume(SoundChannel.Music), Is.EqualTo(.3f).Within(1e-4f), "Unmuted at its own level.");
+            MemoraAudio.SetVolume(SoundChannel.Music, 1f);
+            MemoraAudio.SetVolume(SoundChannel.Effects, 1f);
+            yield return null;
+            BoardGameplayPreview.CaptureCurrent("audio-menu-sound-panel");
             toggle.Button.onClick.Invoke();
-            Assert.That(MemoraAudio.Muted || toggle.ShowsMuted, Is.False, "Another click: sound back.");
-            BoardGameplayPreview.CaptureCurrent("audio-menu-speaker");
+            Assert.That(toggle.PanelOpen, Is.False, "Another click closes it.");
+            yield return null;
 
             int confirm = MemoraAudio.PlayCount(Sfx.UiConfirm);
             Button("NewGameButton").onClick.Invoke();
@@ -239,6 +348,14 @@ namespace Memora.Tests
             Assert.That(pauseToggle.transform.parent.name, Is.EqualTo("Header"), "The speaker sits in the pause header.");
             AssertInside(pauseToggle.transform as RectTransform, pauseToggle.transform.parent as RectTransform);
             BoardGameplayPreview.CaptureCurrent("audio-pause-speaker");
+            // NOVO: o mesmo painel de som na pausa, por cima do cartão e dentro da tela.
+            pauseToggle.Button.onClick.Invoke();
+            Assert.That(pauseToggle.Panel, Is.Not.Null, "The sound panel opens in the pause menu too.");
+            yield return null;
+            AssertInside(pauseToggle.Panel.transform.Find("Card") as RectTransform, pauseToggle.Panel.transform as RectTransform);
+            BoardGameplayPreview.CaptureCurrent("audio-pause-sound-panel");
+            pauseToggle.ClosePanel();
+            yield return null;
             Button("ResumeButton").onClick.Invoke();
             Assert.That(MemoraAudio.PlayCount(Sfx.Resume), Is.EqualTo(resume + 1));
             Assert.That(MemoraAudio.Ducked, Is.False);
@@ -333,9 +450,29 @@ namespace Memora.Tests
             SceneManager.sceneLoaded -= InjectSession;
             if (Application.isPlaying) yield return new ExitPlayMode();
             if (!string.IsNullOrEmpty(directory) && Directory.Exists(directory)) Directory.Delete(directory, true);
-            if (directory != null) PlayerPrefs.SetInt(MemoraAudio.MutedKey, mutedBefore);
+            if (soundBefore != null) RestoreSoundKeys(soundBefore);   // ALTERADO
+            soundBefore = null;
             session = null;
             directory = null;
+        }
+
+        // NOVO: o valor salvo de uma chave de som (null = não existia), para devolver ao jogador depois do teste.
+        private static string SavedSoundKey(string key)
+        {
+            if (!PlayerPrefs.HasKey(key)) return null;
+            return key.EndsWith(".Volume") ? PlayerPrefs.GetFloat(key).ToString("R", System.Globalization.CultureInfo.InvariantCulture) : PlayerPrefs.GetInt(key).ToString();
+        }
+
+        private static void RestoreSoundKeys(string[] values)
+        {
+            for (int i = 0; i < SoundKeys.Length; i++)
+            {
+                string key = SoundKeys[i], value = values[i];
+                if (value == null) PlayerPrefs.DeleteKey(key);
+                else if (key.EndsWith(".Volume")) PlayerPrefs.SetFloat(key, float.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+                else PlayerPrefs.SetInt(key, int.Parse(value));
+            }
+            PlayerPrefs.Save();
         }
     }
 }
